@@ -53,6 +53,24 @@ if [ ! -x "$BIN/prometheus" ]; then
   cp "$SRC/prometheus-2.55.1.darwin-arm64/prometheus" "$BIN/prometheus"
 fi
 
+if [ ! -x "$BIN/loki" ]; then
+  fetch "https://github.com/grafana/loki/releases/download/v3.3.2/loki-darwin-arm64.zip" "$DOWNLOADS/loki-darwin-arm64.zip"
+  rm -rf "$SRC/loki-darwin-arm64"
+  mkdir -p "$SRC/loki-darwin-arm64"
+  unzip -o "$DOWNLOADS/loki-darwin-arm64.zip" -d "$SRC/loki-darwin-arm64" >/dev/null
+  cp "$SRC/loki-darwin-arm64/loki-darwin-arm64" "$BIN/loki"
+  chmod 755 "$BIN/loki"
+fi
+
+if [ ! -x "$BIN/promtail" ]; then
+  fetch "https://github.com/grafana/loki/releases/download/v3.3.2/promtail-darwin-arm64.zip" "$DOWNLOADS/promtail-darwin-arm64.zip"
+  rm -rf "$SRC/promtail-darwin-arm64"
+  mkdir -p "$SRC/promtail-darwin-arm64"
+  unzip -o "$DOWNLOADS/promtail-darwin-arm64.zip" -d "$SRC/promtail-darwin-arm64" >/dev/null
+  cp "$SRC/promtail-darwin-arm64/promtail-darwin-arm64" "$BIN/promtail"
+  chmod 755 "$BIN/promtail"
+fi
+
 if [ ! -x "$RUNTIME/grafana/bin/grafana" ] && [ ! -x "$RUNTIME/grafana/bin/grafana-server" ]; then
   fetch "https://dl.grafana.com/oss/release/grafana-11.4.0.darwin-arm64.tar.gz" "$DOWNLOADS/grafana-11.4.0.darwin-arm64.tar.gz"
   rm -rf "$RUNTIME/grafana"

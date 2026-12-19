@@ -23,7 +23,7 @@ set +a
 
 sh "$ROOT/scripts/host/install_local.sh"
 
-mkdir -p "$DATA_ROOT/logs" "$DATA_ROOT/run" "$DATA_ROOT/valkey" "$DATA_ROOT/prometheus" "$DATA_ROOT/grafana-data"
+mkdir -p "$DATA_ROOT/logs" "$DATA_ROOT/run" "$DATA_ROOT/valkey" "$DATA_ROOT/prometheus" "$DATA_ROOT/grafana-data" "$DATA_ROOT/loki" "$DATA_ROOT/promtail"
 
 daemonize() {
   pidfile=$1
@@ -133,6 +133,87 @@ if [ ! -f "$DATA_ROOT/run/prometheus.pid" ] || ! kill -0 "$(cat "$DATA_ROOT/run/
     --web.listen-address=127.0.0.1:9090
 fi
 
+cat > "$DATA_ROOT/loki/loki.yml" <<EOF
+auth_enabled: false
+server:
+  http_listen_address: 127.0.0.1
+  http_listen_port: 3100
+  grpc_listen_address: 127.0.0.1
+  grpc_listen_port: 9096
+common:
+  instance_addr: 127.0.0.1
+  path_prefix: $DATA_ROOT/loki
+  storage:
+    filesystem:
+      chunks_directory: $DATA_ROOT/loki/chunks
+      rules_directory: $DATA_ROOT/loki/rules
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+schema_config:
+  configs:
+    - from: 2024-01-01
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+EOF
+
+cat > "$DATA_ROOT/promtail/promtail.yml" <<EOF
+server:
+  http_listen_address: 127.0.0.1
+  http_listen_port: 9080
+  grpc_listen_port: 0
+positions:
+  filename: $DATA_ROOT/promtail/positions.yaml
+clients:
+  - url: http://127.0.0.1:3100/loki/api/v1/push
+scrape_configs:
+  - job_name: analytics
+    static_configs:
+      - targets: [localhost]
+        labels:
+          job: analytics
+          __path__: $DATA_ROOT/logs/analytics.log
+  - job_name: ai
+    static_configs:
+      - targets: [localhost]
+        labels:
+          job: ai
+          __path__: $DATA_ROOT/logs/ai.log
+  - job_name: worker
+    static_configs:
+      - targets: [localhost]
+        labels:
+          job: worker
+          __path__: $DATA_ROOT/logs/worker.log
+  - job_name: airflow
+    static_configs:
+      - targets: [localhost]
+        labels:
+          job: airflow
+          __path__: $DATA_ROOT/logs/airflow-*.log
+  - job_name: host
+    static_configs:
+      - targets: [localhost]
+        labels:
+          job: host
+          __path__: $DATA_ROOT/logs/{postgres,valkey,prometheus,grafana,metabase,loki,promtail}.log
+EOF
+
+if [ ! -f "$DATA_ROOT/run/loki.pid" ] || ! kill -0 "$(cat "$DATA_ROOT/run/loki.pid")" 2>/dev/null; then
+  daemonize "$DATA_ROOT/run/loki.pid" "$DATA_ROOT/logs/loki.log" \
+    "$RUNTIME/bin/loki" -config.file="$DATA_ROOT/loki/loki.yml"
+fi
+
+if [ ! -f "$DATA_ROOT/run/promtail.pid" ] || ! kill -0 "$(cat "$DATA_ROOT/run/promtail.pid")" 2>/dev/null; then
+  daemonize "$DATA_ROOT/run/promtail.pid" "$DATA_ROOT/logs/promtail.log" \
+    "$RUNTIME/bin/promtail" -config.file="$DATA_ROOT/promtail/promtail.yml"
+fi
+
 PROVISION="$DATA_ROOT/grafana-provisioning"
 mkdir -p "$PROVISION/datasources" "$PROVISION/dashboards" "$DATA_ROOT/grafana-data" "$DATA_ROOT/grafana-logs"
 cat > "$PROVISION/datasources/prometheus.yml" <<EOF
@@ -144,6 +225,12 @@ datasources:
     access: proxy
     url: http://127.0.0.1:9090
     isDefault: true
+    editable: false
+  - name: Loki
+    uid: loki
+    type: loki
+    access: proxy
+    url: http://127.0.0.1:3100
     editable: false
 EOF
 cat > "$PROVISION/dashboards/dashboards.yml" <<EOF
@@ -197,6 +284,7 @@ if [ ! -f "$DATA_ROOT/run/metabase.pid" ] || ! kill -0 "$(cat "$DATA_ROOT/run/me
 fi
 
 wait_http "http://127.0.0.1:9090/-/ready" 20 "$DATA_ROOT/run/prometheus.pid"
+wait_http "http://127.0.0.1:3100/ready" 30 "$DATA_ROOT/run/loki.pid"
 wait_http "http://127.0.0.1:3001/api/health" 40 "$DATA_ROOT/run/grafana.pid"
 wait_http "http://127.0.0.1:3000/api/health" 240 "$DATA_ROOT/run/metabase.pid"
 
@@ -204,5 +292,6 @@ echo "PostgreSQL 127.0.0.1:5433"
 echo "Valkey 127.0.0.1:6379"
 echo "Prometheus http://127.0.0.1:9090"
 echo "Grafana http://127.0.0.1:3001"
+echo "Loki logs http://127.0.0.1:3100"
 echo "Metabase http://127.0.0.1:3000"
 echo "Stop them with: bash scripts/host/down.sh"

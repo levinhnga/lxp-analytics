@@ -6,7 +6,6 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
-from api.ai.infrastructure.langfuse import trace_answer
 from shared.auth import authorize
 from shared.metrics import REQUESTS
 from shared.settings import Settings
@@ -78,7 +77,6 @@ def create_ai_app(settings: Settings, answerer, ping, predictor=None, searcher=N
                 status_code=503,
                 detail="Ollama is not reachable at http://127.0.0.1:11434",
             ) from exc
-        trace_answer(settings, tenant, question, str(answer))
         return {"answer": answer}
 
     @app.post("/v1/predict")

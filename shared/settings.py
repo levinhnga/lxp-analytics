@@ -61,19 +61,6 @@ def require_local_ollama(url: str) -> str:
     return f"http://{host}:{port}"
 
 
-def require_local_langfuse(url: str) -> str:
-    if not url:
-        return ""
-    parsed = urlparse(url)
-    host = (parsed.hostname or "").lower()
-    if parsed.scheme != "http" or host not in {"127.0.0.1", "localhost"}:
-        raise ValueError("Langfuse must stay on localhost.")
-    if parsed.username or parsed.password or parsed.query:
-        raise ValueError("The Langfuse URL cannot carry credentials.")
-    port = parsed.port or 3002
-    return f"http://{host}:{port}"
-
-
 def require_qwen(model: str) -> str:
     if model == "qwen2.5":
         return "qwen2.5:3b"
@@ -113,7 +100,6 @@ class Settings:
     metabase_admin_password: str
     metabase_reader_password: str
     metabase_db_host: str
-    langfuse_url: str
     secrets_file: Path
 
     @classmethod
@@ -152,7 +138,6 @@ class Settings:
             metabase_admin_password=merged.get("METABASE_ADMIN_PASSWORD", ""),
             metabase_reader_password=merged.get("METABASE_READER_PASSWORD", ""),
             metabase_db_host=merged.get("METABASE_DB_HOST", "127.0.0.1"),
-            langfuse_url=require_local_langfuse(merged.get("LANGFUSE_URL", "")),
             secrets_file=secrets_path,
         )
 

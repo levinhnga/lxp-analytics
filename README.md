@@ -5,7 +5,7 @@ Two local FastAPI services share one PostgreSQL database on this machine. Commer
 - Analytics service, port 8091: datasets, CSV export, prompt usage, campaign deliveries, and webhooks.
 - AI service, port 8092: operator questions through PydanticAI and Ollama at `http://127.0.0.1:11434`, model `qwen2.5:3b`. It also serves `/v1/predict` and `/v1/documents/search`.
 - Worker: reads the LXP SQL Server database with a read-only login, writes Parquet on disk, and upserts PostgreSQL.
-- Valkey is the job queue. Prometheus and Grafana OSS scrape the services. Metabase Open Source reads tenant views.
+- Valkey is the job queue. Prometheus and Grafana OSS scrape the services. Loki and Promtail collect the local log files into Grafana. Metabase Open Source reads tenant views.
 - `scripts/host/up.sh` starts those programs on this machine. PostgreSQL data lives in `~/.simzy-data`. Stop them with `bash scripts/host/down.sh`.
 
 Card numbers, tokens, OTPs, chat bodies, CV bodies, prompt text, and submission source never leave LXP.
@@ -16,7 +16,7 @@ Card numbers, tokens, OTPs, chat bodies, CV bodies, prompt text, and submission 
 - `worker/`: batch and queue process.
 - `pipeline/`: extract, transform, and load from LXP into PostgreSQL.
 - `training/`, `metabase/`, `shared/`: model training, dashboard setup, and settings used by more than one process.
-- `sql/`, `dbt/`, `scripts/`, `observability/`, `langfuse/`: database, transforms, host scripts, and monitoring. Shell scripts live under `scripts/host`, `scripts/sql`, `scripts/airflow`, and `scripts/airbyte`.
+- `sql/`, `dbt/`, `scripts/`, `observability/`: database, transforms, host scripts, and monitoring. Shell scripts live under `scripts/host`, `scripts/sql`, `scripts/airflow`, and `scripts/airbyte`.
 
 ## First run
 
@@ -48,7 +48,7 @@ Ollama is separate. Install the local program, then `ollama pull qwen2.5:3b`. Th
 .venv/bin/python -m metabase
 ```
 
-Metabase is the open-source jar. It has no SMTP server and no external model key. Its login can read only the views in schema `metabase`. Stop the local programs with `bash scripts/host/down.sh`.
+Metabase is the open-source jar. It has no SMTP server and no external model key. Its login can read only the views in schema `metabase`. Open Grafana at `http://127.0.0.1:3001` for service health, request charts, and live logs. Stop the local programs with `bash scripts/host/down.sh`.
 
 ## Optional pieces, still on this machine
 
@@ -56,6 +56,5 @@ Metabase is the open-source jar. It has no SMTP server and no external model key
 - `pgvector` is installed on the same PostgreSQL instance. `python -m pipeline` leaves `mart.document_embedding` unchanged until documents are indexed. `/v1/documents/search` reads that table.
 - dbt Core files are in `dbt/`. They write schema `dbt_kpi` for the same KPI set as the SQL views and are not scheduled. Copy `profiles.yml.example` to `~/.dbt/profiles.yml`. Do not create a dbt Cloud account.
 - `bash scripts/airbyte/airbyte_community.sh` stops while LXP is the only source. It does not open an Airbyte Cloud workspace.
-- Langfuse stays optional. Set `LANGFUSE_URL` only to a localhost address. `scripts/host/up.sh` does not start Langfuse. Do not create a Langfuse Cloud project.
 - Webhooks are registered on the analytics service at `/v1/webhooks`.
 # lxp-analytics

@@ -20,6 +20,8 @@ stop_pid "$DATA_ROOT/run/airflow-webserver.pid"
 stop_pid "$DATA_ROOT/run/airflow-scheduler.pid"
 stop_pid "$DATA_ROOT/run/metabase.pid"
 stop_pid "$DATA_ROOT/run/grafana.pid"
+stop_pid "$DATA_ROOT/run/promtail.pid"
+stop_pid "$DATA_ROOT/run/loki.pid"
 stop_pid "$DATA_ROOT/run/prometheus.pid"
 stop_pid "$DATA_ROOT/run/valkey.pid"
 

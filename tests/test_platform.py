@@ -18,7 +18,7 @@ from pipeline.isolation import IsolationError, validate_batch
 from pipeline.timezone_location import resolve
 from pipeline.transform import Extracted, transform_all
 from shared.auth import authorize
-from shared.settings import Settings, parse_api_keys, require_local_langfuse, require_local_ollama, require_qwen
+from shared.settings import Settings, parse_api_keys, require_local_ollama, require_qwen
 from training.train import training_decision
 from worker.insights import SUGGESTION, build_insights
 from worker.outbox import outbox_jobs, parse_course_completed, parse_judge
@@ -326,10 +326,6 @@ def test_ollama_settings_reject_a_remote_model():
     with pytest.raises(ValueError):
         require_local_ollama("https://api.openai.com/v1")
     with pytest.raises(ValueError):
-        require_local_langfuse("https://cloud.langfuse.com")
-    assert require_local_langfuse("") == ""
-    assert require_local_langfuse("http://127.0.0.1:3002") == "http://127.0.0.1:3002"
-    with pytest.raises(ValueError):
         require_qwen("gpt-4o")
     assert require_qwen("qwen2.5") == "qwen2.5:3b"
     assert require_qwen("qwen2.5:3b") == "qwen2.5:3b"
@@ -357,6 +353,11 @@ def test_platform_files_stay_local():
         assert banned not in script
     assert "5433" in script
     assert "valkey-server" in script
+    assert "loki" in script
+    assert "promtail" in script
+    dashboard = (root / "observability" / "grafana" / "dashboards" / "platform.json").read_text()
+    assert "Analytics logs" in dashboard
+    assert '"uid": "loki"' in dashboard
     airflow = (root / "scripts" / "airflow" / "airflow_up.sh").read_text().lower()
     for banned in ("docker", "openai", "langfuse.com"):
         assert banned not in airflow
