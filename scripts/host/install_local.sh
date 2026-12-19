@@ -2,7 +2,7 @@
 # Downloads and builds the local programs. No Docker and no cloud account.
 set -eu
 
-ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+ROOT=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 RUNTIME="${SIMZY_RUNTIME:-$ROOT/.runtime}"
 DOWNLOADS="$RUNTIME/downloads"
 SRC="$RUNTIME/src"

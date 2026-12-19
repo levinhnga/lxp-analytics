@@ -6,7 +6,7 @@ Two local FastAPI services share one PostgreSQL database on this machine. Commer
 - AI service, port 8092: operator questions through PydanticAI and Ollama at `http://127.0.0.1:11434`, model `qwen2.5:3b`. It also serves `/v1/predict` and `/v1/documents/search`.
 - Worker: reads the LXP SQL Server database with a read-only login, writes Parquet on disk, and upserts PostgreSQL.
 - Valkey is the job queue. Prometheus and Grafana OSS scrape the services. Metabase Open Source reads tenant views.
-- `scripts/up.sh` starts those programs on this machine. PostgreSQL data lives in `~/.simzy-data`. Stop them with `bash scripts/down.sh`.
+- `scripts/host/up.sh` starts those programs on this machine. PostgreSQL data lives in `~/.simzy-data`. Stop them with `bash scripts/host/down.sh`.
 
 Card numbers, tokens, OTPs, chat bodies, CV bodies, prompt text, and submission source never leave LXP.
 
@@ -16,27 +16,29 @@ Card numbers, tokens, OTPs, chat bodies, CV bodies, prompt text, and submission 
 - `worker/`: batch and queue process.
 - `pipeline/`: extract, transform, and load from LXP into PostgreSQL.
 - `training/`, `metabase/`, `shared/`: model training, dashboard setup, and settings used by more than one process.
-- `sql/`, `dbt/`, `scripts/`, `observability/`, `langfuse/`: database, transforms, host scripts, and monitoring.
+- `sql/`, `dbt/`, `scripts/`, `observability/`, `langfuse/`: database, transforms, host scripts, and monitoring. Shell scripts live under `scripts/host`, `scripts/sql`, `scripts/airflow`, and `scripts/airbyte`.
 
 ## First run
 
 ```sh
-bash scripts/bootstrap_host.sh
+bash scripts/host/bootstrap_host.sh
 ```
 
 That creates `~/.simzy-data/secrets.env` with mode 600. Set `LXP_SQL_CONNECTION` there to the read-only SQL Server login. Apply `lxp-api/LXP/sql/add_outbox_messages_20261219.sql` before the LXP app writes judge results or course completions.
 
 ```sh
 cd lxp-analytics
-bash scripts/up.sh
+bash scripts/host/up.sh
 python3.12 -m venv .venv
 .venv/bin/pip install -e .
 set -a && . ~/.simzy-data/secrets.env && set +a
-.venv/bin/python -m worker batch
 .venv/bin/python -m api.analytics
 .venv/bin/python -m api.ai
 .venv/bin/python -m worker serve
+bash scripts/airflow/airflow_up.sh
 ```
+
+Airflow listens on `http://127.0.0.1:8080` and runs `python -m worker batch` every day at 02:00 Europe/Paris. The DAG is `lxp_warehouse_batch`. `worker serve` stays a long-running process and is not an Airflow task. The batch still needs `LXP_SQL_CONNECTION` before it can copy data.
 
 The analytics and AI processes listen on 127.0.0.1. Copy the master-tenant API key from the secret file into the backoffice `analyticsApiKey` setting. The country report, prompt usage report, and marketing dashboard call the analytics service when that key is set, and use LXP when it is not. Backoffice `Ask analytics` calls `/v1/ask`.
 
@@ -46,14 +48,14 @@ Ollama is separate. Install the local program, then `ollama pull qwen2.5:3b`. Th
 .venv/bin/python -m metabase
 ```
 
-Metabase is the open-source jar. It has no SMTP server and no external model key. Its login can read only the views in schema `metabase`. Stop the local programs with `bash scripts/down.sh`.
+Metabase is the open-source jar. It has no SMTP server and no external model key. Its login can read only the views in schema `metabase`. Stop the local programs with `bash scripts/host/down.sh`.
 
 ## Optional pieces, still on this machine
 
 - `python -m training` writes a scikit-learn model only after the activity mart has at least 50 labeled rows and both classes. Otherwise it exits without a model. `/v1/predict` reads that file when it exists.
 - `pgvector` is installed on the same PostgreSQL instance. `python -m pipeline` leaves `mart.document_embedding` unchanged until documents are indexed. `/v1/documents/search` reads that table.
 - dbt Core files are in `dbt/`. They write schema `dbt_kpi` for the same KPI set as the SQL views and are not scheduled. Copy `profiles.yml.example` to `~/.dbt/profiles.yml`. Do not create a dbt Cloud account.
-- `bash scripts/airbyte_community.sh` stops while LXP is the only source. It does not open an Airbyte Cloud workspace.
-- Langfuse stays optional. Set `LANGFUSE_URL` only to a localhost address. `scripts/up.sh` does not start Langfuse. Do not create a Langfuse Cloud project.
+- `bash scripts/airbyte/airbyte_community.sh` stops while LXP is the only source. It does not open an Airbyte Cloud workspace.
+- Langfuse stays optional. Set `LANGFUSE_URL` only to a localhost address. `scripts/host/up.sh` does not start Langfuse. Do not create a Langfuse Cloud project.
 - Webhooks are registered on the analytics service at `/v1/webhooks`.
 # lxp-analytics

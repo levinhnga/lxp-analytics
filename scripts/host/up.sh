@@ -2,7 +2,7 @@
 # Starts PostgreSQL, Valkey, Prometheus, Grafana, and Metabase on this machine.
 set -eu
 
-ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+ROOT=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 SECRETS="${HOME}/.simzy-data/secrets.env"
 RUNTIME="${SIMZY_RUNTIME:-$ROOT/.runtime}"
 DATA_ROOT="${SIMZY_DATA:-$HOME/.simzy-data}"
@@ -12,7 +12,7 @@ PGSOCKET="$DATA_ROOT/run"
 PGPORT=5433
 
 if [ ! -f "$SECRETS" ]; then
-  echo "Run scripts/bootstrap_host.sh first." >&2
+  echo "Run scripts/host/bootstrap_host.sh first." >&2
   exit 1
 fi
 
@@ -21,7 +21,7 @@ set -a
 . "$SECRETS"
 set +a
 
-sh "$ROOT/scripts/install_local.sh"
+sh "$ROOT/scripts/host/install_local.sh"
 
 mkdir -p "$DATA_ROOT/logs" "$DATA_ROOT/run" "$DATA_ROOT/valkey" "$DATA_ROOT/prometheus" "$DATA_ROOT/grafana-data"
 
@@ -109,7 +109,7 @@ if [ ! -f "$PGDATA/.simzy-initialized" ]; then
     ANALYTICS_DB_PASSWORD="$ANALYTICS_DB_PASSWORD" \
     METABASE_APP_PASSWORD="$METABASE_APP_PASSWORD" \
     METABASE_READER_PASSWORD="$METABASE_READER_PASSWORD" \
-    sh "$ROOT/sql/00-init.sh"
+    sh "$ROOT/scripts/sql/00-init.sh"
   touch "$PGDATA/.simzy-initialized"
 fi
 
@@ -205,4 +205,4 @@ echo "Valkey 127.0.0.1:6379"
 echo "Prometheus http://127.0.0.1:9090"
 echo "Grafana http://127.0.0.1:3001"
 echo "Metabase http://127.0.0.1:3000"
-echo "Stop them with: bash scripts/down.sh"
+echo "Stop them with: bash scripts/host/down.sh"

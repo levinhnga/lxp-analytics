@@ -16,6 +16,6 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
   -v analytics_db_password="$ANALYTICS_DB_PASSWORD" \
   -v metabase_app_password="$METABASE_APP_PASSWORD" \
   -v metabase_reader_password="$METABASE_READER_PASSWORD" \
-  -f "$(CDPATH= cd -- "$(dirname "$0")" && pwd)/01-platform.sql"
+  -f "$(CDPATH= cd -- "$(dirname "$0")/../../sql" && pwd)/01-platform.sql"
 
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname metabase_meta -c "ALTER SCHEMA public OWNER TO metabase_app"

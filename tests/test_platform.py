@@ -352,12 +352,25 @@ def test_metabase_cards_read_tenant_views_only():
 def test_platform_files_stay_local():
     root = __import__("pathlib").Path(__file__).parents[1]
     assert not (root / "docker-compose.yml").exists()
-    script = (root / "scripts" / "up.sh").read_text().lower()
+    script = (root / "scripts" / "host" / "up.sh").read_text().lower()
     for banned in ("openai", "azure", "metabase cloud", "grafana.net", "dbt cloud", "langfuse.com", "docker"):
         assert banned not in script
     assert "5433" in script
     assert "valkey-server" in script
-    bootstrap = (root / "scripts" / "bootstrap_host.sh").read_text()
+    airflow = (root / "scripts" / "airflow" / "airflow_up.sh").read_text().lower()
+    for banned in ("docker", "openai", "langfuse.com"):
+        assert banned not in airflow
+    assert "sequentialexecutor" in airflow
+    assert "127.0.0.1" in airflow
+    assert 'path="$venv/bin:$path"' in airflow
+    dag = (root / "airflow" / "dags" / "lxp_warehouse_batch.py").read_text()
+    assert "lxp_warehouse_batch" in dag
+    assert "worker batch" in dag
+    assert "0 2 * * *" in dag
+    ignore = (root / "airflow" / "dags" / ".airflowignore").read_text()
+    assert r"^\._" in ignore
+    assert "._*" not in ignore
+    bootstrap = (root / "scripts" / "host" / "bootstrap_host.sh").read_text()
     assert "METABASE_ADMIN_EMAIL=admin@simzy.local" in bootstrap
     sql = (root / "sql" / "01-platform.sql").read_text()
     assert "assert_tenant_isolation" in sql
