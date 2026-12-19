@@ -1,0 +1,12 @@
+version: 2
+
+sources:
+  - name: mart
+    schema: mart
+    tables:
+      - name: users
+      - name: enrollments
+      - name: completions
+      - name: learning_activity
+      - name: subscriptions
+      - name: marketing_delivery

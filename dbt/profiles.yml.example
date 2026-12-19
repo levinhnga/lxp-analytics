@@ -1,0 +1,12 @@
+simzy_data:
+  target: local
+  outputs:
+    local:
+      type: postgres
+      host: 127.0.0.1
+      port: 5433
+      user: simzy_app
+      password: "{{ env_var('ANALYTICS_DB_PASSWORD') }}"
+      dbname: simzy_data
+      schema: dbt_kpi
+      threads: 1

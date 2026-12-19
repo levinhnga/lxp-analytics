@@ -1,0 +1,9 @@
+name: simzy_data
+version: "1.0.0"
+config-version: 2
+profile: simzy_data
+model-paths: ["models"]
+
+models:
+  simzy_data:
+    +schema: dbt_kpi
