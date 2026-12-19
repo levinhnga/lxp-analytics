@@ -1,5 +1,5 @@
 from pipeline.land import land_and_load, prepare_frames
-from pipeline.transform import Extracted
+from pipeline.extracted import Extracted
 from tests.conftest import NOW
 
 

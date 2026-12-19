@@ -4,7 +4,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from pipeline.parquet_store import write_parquet
-from pipeline.transform import Extracted, transform_all
+from pipeline.extracted import Extracted
+from pipeline.transform import transform_all
 
 
 def prepare_frames(extracted: Extracted, extracted_at: datetime | None = None) -> dict[str, list[dict]]:

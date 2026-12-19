@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from training.rows import load_rows
+
 
 def training_decision(rows: list[dict]) -> str:
     labeled = [row for row in rows if row.get("passed") is not None and row.get("runtime_ms") is not None]
@@ -34,22 +36,6 @@ def train(rows: list[dict], destination: Path) -> str:
     destination.parent.mkdir(parents=True, exist_ok=True)
     joblib.dump({"model": model, "kinds": kinds}, destination)
     return "trained"
-
-
-def load_rows(dsn: str) -> list[dict]:
-    import psycopg
-    from psycopg.rows import dict_row
-
-    with psycopg.connect(dsn, row_factory=dict_row) as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                """
-                SELECT activity_kind, passed, runtime_ms
-                FROM mart.learning_activity
-                WHERE passed IS NOT NULL AND runtime_ms IS NOT NULL
-                """
-            )
-            return list(cursor.fetchall())
 
 
 def main() -> int:

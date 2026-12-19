@@ -15,7 +15,7 @@ Card numbers, tokens, OTPs, chat bodies, CV bodies, prompt text, and submission 
 - `api/analytics` and `api/ai`: HTTP services, each with presentation, application, domain, and infrastructure.
 - `worker/`: batch and queue process.
 - `pipeline/`: extract, transform, and load from LXP into PostgreSQL.
-- `training/`, `metabase/`, `shared/`: model training, dashboard setup, and settings used by more than one process.
+- `training/`, `metabase/`, `shared/`: model training, dashboard setup, and settings or HTTP helpers used by more than one process.
 - `sql/`, `dbt/`, `scripts/`, `observability/`: database, transforms, host scripts, and monitoring. Shell scripts live under `scripts/host`, `scripts/sql`, `scripts/airflow`, and `scripts/airbyte`.
 - `tests/`: one test file per module, in folders that match the code (`tests/api`, `tests/airflow`, `tests/dbt`, `tests/worker`, `tests/pipeline`).
 

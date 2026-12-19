@@ -1,4 +1,5 @@
-from pipeline.transform import Extracted, transform_all
+from pipeline.extracted import Extracted
+from pipeline.transform import transform_all
 from tests.conftest import NOW, TENANT, USER
 
 

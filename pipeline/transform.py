@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from uuid import UUID
+from datetime import datetime
 
+from pipeline.extracted import Extracted
 from pipeline.isolation import validate_batch
 from pipeline.tables import TABLES_BY_NAME, assert_safe_records
 from pipeline.timezone_location import resolve
+from pipeline.values import as_bool, as_dt, as_float, as_int, as_uuid, tenant_id, text
 
 RECIPIENT_STATUS = {
     1: "queued",
@@ -17,26 +17,6 @@ RECIPIENT_STATUS = {
     6: "clicked",
     7: "unsubscribed",
 }
-
-
-@dataclass
-class Extracted:
-    tenants: list[dict] = field(default_factory=list)
-    users: list[dict] = field(default_factory=list)
-    courses: list[dict] = field(default_factory=list)
-    activities: list[dict] = field(default_factory=list)
-    enrollments: list[dict] = field(default_factory=list)
-    completions: list[dict] = field(default_factory=list)
-    attempts: list[dict] = field(default_factory=list)
-    submissions: list[dict] = field(default_factory=list)
-    project_submissions: list[dict] = field(default_factory=list)
-    interviews: list[dict] = field(default_factory=list)
-    subscriptions: list[dict] = field(default_factory=list)
-    recipients: list[dict] = field(default_factory=list)
-    automations: list[dict] = field(default_factory=list)
-    prompt_counts: list[dict] = field(default_factory=list)
-    user_ai_usage: list[dict] = field(default_factory=list)
-    tenant_ai_usage: list[dict] = field(default_factory=list)
 
 
 def transform_all(extracted: Extracted, extracted_at: datetime) -> dict[str, list[dict]]:
@@ -62,14 +42,14 @@ def transform_all(extracted: Extracted, extracted_at: datetime) -> dict[str, lis
 def _tenants(rows: list[dict], extracted_at: datetime) -> list[dict]:
     records = []
     for row in rows:
-        tenant_id = _tenant(row)
-        if tenant_id is None:
+        current_tenant = tenant_id(row)
+        if current_tenant is None:
             continue
         records.append(
             {
-                "tenant_id": tenant_id,
-                "name": _text(row.get("name")) or tenant_id,
-                "slug": _text(row.get("slug")) or "tenant",
+                "tenant_id": current_tenant,
+                "name": text(row.get("name")) or current_tenant,
+                "slug": text(row.get("slug")) or "tenant",
                 "status": as_int(row.get("status")) or 0,
                 "extracted_at": extracted_at,
             }
@@ -80,15 +60,15 @@ def _tenants(rows: list[dict], extracted_at: datetime) -> list[dict]:
 def _users(rows: list[dict], extracted_at: datetime) -> list[dict]:
     records = []
     for row in rows:
-        tenant_id = _tenant(row)
-        if tenant_id is None or row.get("user_id") is None:
+        current_tenant = tenant_id(row)
+        if current_tenant is None or row.get("user_id") is None:
             continue
         region, country = resolve(row.get("time_zone"))
         records.append(
             {
-                "tenant_id": tenant_id,
+                "tenant_id": current_tenant,
                 "user_id": as_uuid(row["user_id"]),
-                "time_zone": _text(row.get("time_zone")),
+                "time_zone": text(row.get("time_zone")),
                 "region": region,
                 "country": country,
                 "is_active": as_bool(row.get("is_active")),
@@ -105,14 +85,14 @@ def _users(rows: list[dict], extracted_at: datetime) -> list[dict]:
 def _courses(rows: list[dict], extracted_at: datetime) -> list[dict]:
     records = []
     for row in rows:
-        tenant_id = _tenant(row)
-        if tenant_id is None or row.get("course_id") is None:
+        current_tenant = tenant_id(row)
+        if current_tenant is None or row.get("course_id") is None:
             continue
         records.append(
             {
-                "tenant_id": tenant_id,
+                "tenant_id": current_tenant,
                 "course_id": as_int(row["course_id"]),
-                "name": _text(row.get("name")),
+                "name": text(row.get("name")),
                 "is_active": as_bool(row.get("is_active")),
                 "is_deleted": as_bool(row.get("is_deleted")),
                 "course_type": as_int(row.get("course_type")),
@@ -125,12 +105,12 @@ def _courses(rows: list[dict], extracted_at: datetime) -> list[dict]:
 def _activities(rows: list[dict], extracted_at: datetime) -> list[dict]:
     records = []
     for row in rows:
-        tenant_id = _tenant(row)
-        if tenant_id is None or row.get("activity_id") is None:
+        current_tenant = tenant_id(row)
+        if current_tenant is None or row.get("activity_id") is None:
             continue
         records.append(
             {
-                "tenant_id": tenant_id,
+                "tenant_id": current_tenant,
                 "activity_id": as_int(row["activity_id"]),
                 "course_id": as_int(row.get("course_id")),
                 "lesson_id": as_int(row.get("lesson_id")),
@@ -144,12 +124,12 @@ def _activities(rows: list[dict], extracted_at: datetime) -> list[dict]:
 def _enrollments(rows: list[dict], extracted_at: datetime) -> list[dict]:
     records = []
     for row in rows:
-        tenant_id = _tenant(row)
-        if tenant_id is None or row.get("enrollment_id") is None or row.get("user_id") is None:
+        current_tenant = tenant_id(row)
+        if current_tenant is None or row.get("enrollment_id") is None or row.get("user_id") is None:
             continue
         records.append(
             {
-                "tenant_id": tenant_id,
+                "tenant_id": current_tenant,
                 "enrollment_id": as_int(row["enrollment_id"]),
                 "user_id": as_uuid(row["user_id"]),
                 "course_id": as_int(row["course_id"]),
@@ -165,12 +145,12 @@ def _enrollments(rows: list[dict], extracted_at: datetime) -> list[dict]:
 def _completions(rows: list[dict], extracted_at: datetime) -> list[dict]:
     records = []
     for row in rows:
-        tenant_id = _tenant(row)
-        if tenant_id is None or row.get("completion_id") is None or row.get("user_id") is None:
+        current_tenant = tenant_id(row)
+        if current_tenant is None or row.get("completion_id") is None or row.get("user_id") is None:
             continue
         records.append(
             {
-                "tenant_id": tenant_id,
+                "tenant_id": current_tenant,
                 "completion_id": as_int(row["completion_id"]),
                 "user_id": as_uuid(row["user_id"]),
                 "course_id": as_int(row["course_id"]),
@@ -184,12 +164,12 @@ def _completions(rows: list[dict], extracted_at: datetime) -> list[dict]:
 def _activity(extracted: Extracted, extracted_at: datetime) -> list[dict]:
     records: list[dict] = []
     for row in extracted.attempts:
-        tenant_id = _tenant(row)
-        if tenant_id is None or row.get("attempt_id") is None or row.get("user_id") is None:
+        current_tenant = tenant_id(row)
+        if current_tenant is None or row.get("attempt_id") is None or row.get("user_id") is None:
             continue
         records.append(
             _fact(
-                tenant_id,
+                current_tenant,
                 f"attempt:{as_int(row['attempt_id'])}",
                 "attempt",
                 as_uuid(row["user_id"]),
@@ -206,13 +186,13 @@ def _activity(extracted: Extracted, extracted_at: datetime) -> list[dict]:
     for row in extracted.project_submissions:
         records.extend(_submission_facts(row, "project_submission", extracted_at))
     for row in extracted.interviews:
-        tenant_id = _tenant(row)
-        if tenant_id is None or row.get("attempt_id") is None or row.get("user_id") is None:
+        current_tenant = tenant_id(row)
+        if current_tenant is None or row.get("attempt_id") is None or row.get("user_id") is None:
             continue
         passed = None if row.get("is_correct") is None else as_bool(row.get("is_correct"))
         records.append(
             _fact(
-                tenant_id,
+                current_tenant,
                 f"interview:{as_int(row['attempt_id'])}",
                 "interview",
                 as_uuid(row["user_id"]),
@@ -228,19 +208,17 @@ def _activity(extracted: Extracted, extracted_at: datetime) -> list[dict]:
 
 
 def _submission_facts(row: dict, kind: str, extracted_at: datetime) -> list[dict]:
-    tenant_id = _tenant(row)
-    id_name = "submission_id"
-    if tenant_id is None or row.get(id_name) is None or row.get("user_id") is None:
+    current_tenant = tenant_id(row)
+    if current_tenant is None or row.get("submission_id") is None or row.get("user_id") is None:
         return []
-    course_id = None
     passed = None if row.get("result_type") is None else as_int(row.get("result_type")) == 1
     return [
         _fact(
-            tenant_id,
-            f"{kind}:{as_int(row[id_name])}",
+            current_tenant,
+            f"{kind}:{as_int(row['submission_id'])}",
             kind,
             as_uuid(row["user_id"]),
-            course_id,
+            None,
             None,
             as_dt(row.get("occurred_at")),
             passed,
@@ -250,9 +228,9 @@ def _submission_facts(row: dict, kind: str, extracted_at: datetime) -> list[dict
     ]
 
 
-def _fact(tenant_id, source_id, kind, user_id, course_id, lesson_id, occurred_at, passed, runtime_ms, extracted_at):
+def _fact(tenant, source_id, kind, user_id, course_id, lesson_id, occurred_at, passed, runtime_ms, extracted_at):
     return {
-        "tenant_id": tenant_id,
+        "tenant_id": tenant,
         "source_id": source_id,
         "activity_kind": kind,
         "user_id": user_id,
@@ -268,17 +246,17 @@ def _fact(tenant_id, source_id, kind, user_id, course_id, lesson_id, occurred_at
 def _subscriptions(rows: list[dict], extracted_at: datetime) -> list[dict]:
     records = []
     for row in rows:
-        tenant_id = _tenant(row)
-        if tenant_id is None or row.get("subscription_id") is None or row.get("user_id") is None:
+        current_tenant = tenant_id(row)
+        if current_tenant is None or row.get("subscription_id") is None or row.get("user_id") is None:
             continue
         price = as_float(row.get("price"))
         records.append(
             {
-                "tenant_id": tenant_id,
+                "tenant_id": current_tenant,
                 "subscription_id": as_int(row["subscription_id"]),
                 "user_id": as_uuid(row["user_id"]),
                 "package_id": as_int(row.get("package_id")),
-                "package_name": _text(row.get("package_name")),
+                "package_name": text(row.get("package_name")),
                 "price": price,
                 "is_paid": price is not None and price > 0,
                 "is_active": as_bool(row.get("is_active")),
@@ -294,13 +272,13 @@ def _subscriptions(rows: list[dict], extracted_at: datetime) -> list[dict]:
 def _deliveries(extracted: Extracted, extracted_at: datetime) -> list[dict]:
     records = []
     for row in extracted.recipients:
-        tenant_id = _tenant(row)
-        if tenant_id is None or row.get("recipient_id") is None:
+        current_tenant = tenant_id(row)
+        if current_tenant is None or row.get("recipient_id") is None:
             continue
         status = RECIPIENT_STATUS.get(as_int(row.get("status")) or 0, "unknown")
         records.append(
             {
-                "tenant_id": tenant_id,
+                "tenant_id": current_tenant,
                 "delivery_id": f"recipient:{as_int(row['recipient_id'])}",
                 "user_id": as_uuid(row["user_id"]) if row.get("user_id") else None,
                 "campaign_id": as_int(row.get("campaign_id")),
@@ -313,12 +291,12 @@ def _deliveries(extracted: Extracted, extracted_at: datetime) -> list[dict]:
             }
         )
     for row in extracted.automations:
-        tenant_id = _tenant(row)
-        if tenant_id is None or row.get("delivery_id") is None:
+        current_tenant = tenant_id(row)
+        if current_tenant is None or row.get("delivery_id") is None:
             continue
         records.append(
             {
-                "tenant_id": tenant_id,
+                "tenant_id": current_tenant,
                 "delivery_id": f"automation:{as_int(row['delivery_id'])}",
                 "user_id": as_uuid(row["user_id"]) if row.get("user_id") else None,
                 "campaign_id": None,
@@ -336,14 +314,14 @@ def _deliveries(extracted: Extracted, extracted_at: datetime) -> list[dict]:
 def _usage(extracted: Extracted, extracted_at: datetime) -> list[dict]:
     records = []
     for row in extracted.prompt_counts:
-        tenant_id = _tenant(row)
-        if tenant_id is None or row.get("user_id") is None:
+        current_tenant = tenant_id(row)
+        if current_tenant is None or row.get("user_id") is None:
             continue
         user_id = as_uuid(row["user_id"])
         section = as_int(row.get("prompt_section_id")) or 0
         records.append(
             _usage_row(
-                tenant_id,
+                current_tenant,
                 f"prompt:{user_id}:{section}",
                 user_id,
                 section,
@@ -355,13 +333,13 @@ def _usage(extracted: Extracted, extracted_at: datetime) -> list[dict]:
             )
         )
     for row in extracted.user_ai_usage:
-        tenant_id = _tenant(row)
-        if tenant_id is None or row.get("user_id") is None:
+        current_tenant = tenant_id(row)
+        if current_tenant is None or row.get("user_id") is None:
             continue
         user_id = as_uuid(row["user_id"])
         records.append(
             _usage_row(
-                tenant_id,
+                current_tenant,
                 f"user:{user_id}",
                 user_id,
                 0,
@@ -373,13 +351,13 @@ def _usage(extracted: Extracted, extracted_at: datetime) -> list[dict]:
             )
         )
     for row in extracted.tenant_ai_usage:
-        tenant_id = _tenant(row)
-        if tenant_id is None:
+        current_tenant = tenant_id(row)
+        if current_tenant is None:
             continue
         records.append(
             _usage_row(
-                tenant_id,
-                f"tenant:{tenant_id}",
+                current_tenant,
+                f"tenant:{current_tenant}",
                 None,
                 0,
                 "tenant_counter",
@@ -392,9 +370,9 @@ def _usage(extracted: Extracted, extracted_at: datetime) -> list[dict]:
     return records
 
 
-def _usage_row(tenant_id, usage_key, user_id, section, scope, request_count, daily, monthly, extracted_at):
+def _usage_row(tenant, usage_key, user_id, section, scope, request_count, daily, monthly, extracted_at):
     return {
-        "tenant_id": tenant_id,
+        "tenant_id": tenant,
         "usage_key": usage_key,
         "user_id": user_id,
         "prompt_section_id": section,
@@ -404,50 +382,3 @@ def _usage_row(tenant_id, usage_key, user_id, section, scope, request_count, dai
         "monthly_request_count": monthly,
         "extracted_at": extracted_at,
     }
-
-
-def _tenant(row: dict) -> str | None:
-    if row.get("tenant_id") is None:
-        return None
-    return as_uuid(row["tenant_id"])
-
-
-def _text(value) -> str | None:
-    if value is None:
-        return None
-    text = str(value).strip()
-    return text or None
-
-
-def as_uuid(value) -> str:
-    return str(UUID(str(value))).lower()
-
-
-def as_int(value):
-    if value is None or value == "":
-        return None
-    return int(value)
-
-
-def as_float(value):
-    if value is None or value == "":
-        return None
-    return float(value)
-
-
-def as_bool(value) -> bool:
-    if isinstance(value, bool):
-        return value
-    if value is None:
-        return False
-    return bool(int(value))
-
-
-def as_dt(value):
-    if value is None or value == "":
-        return None
-    if not isinstance(value, datetime):
-        raise TypeError("expected a datetime")
-    if value.tzinfo is None:
-        return value.replace(tzinfo=timezone.utc)
-    return value.astimezone(timezone.utc)

@@ -4,7 +4,7 @@ import json
 from typing import Any
 
 from api.ai.domain.datasets import QUERIES, read_named_dataset
-from shared.settings import strip_provider_keys
+from shared.ollama import strip_provider_keys
 
 SYSTEM_PROMPT = (
     "You answer operator questions about one tenant's learning metrics. "

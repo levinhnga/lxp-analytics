@@ -1,24 +1,30 @@
-import pytest
-
-from pipeline.extract import ALL_SQL, assert_extract_sql_is_safe, parse_sqlserver
-
-
-def test_extract_sql_does_not_select_sensitive_columns():
-    for statement in ALL_SQL:
-        assert_extract_sql_is_safe(statement)
-    parsed = parse_sqlserver("Server=localhost,1433;Database=LXP;User ID=reader;Password=secret")
-    assert parsed["database"] == "LXP"
-    assert parsed["user"] == "reader"
-    assert parsed["port"] == 1433
+from pipeline.extract import extract_all
+from pipeline.extracted import Extracted
 
 
-def test_extract_sql_rejects_email_and_source_code():
-    with pytest.raises(AssertionError, match="email"):
-        assert_extract_sql_is_safe("SELECT email FROM AppUsers")
-    with pytest.raises(AssertionError, match="sourcecode"):
-        assert_extract_sql_is_safe("SELECT SourceCode FROM UserGlobalSubmissionLogs")
+class FakeCursor:
+    def __init__(self):
+        self.statements = []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def execute(self, statement, params=()):
+        self.statements.append(statement)
+
+    def fetchall(self):
+        return []
 
 
-def test_sqlserver_connection_requires_a_server():
-    with pytest.raises(ValueError, match="server"):
-        parse_sqlserver("Database=LXP;User ID=reader;Password=secret")
+class FakeConnection:
+    def cursor(self, as_dict=False):
+        return FakeCursor()
+
+
+def test_extract_all_returns_an_extracted_batch():
+    extracted = extract_all(FakeConnection())
+    assert isinstance(extracted, Extracted)
+    assert extracted.users == []

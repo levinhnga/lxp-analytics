@@ -3,81 +3,11 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import urlparse
-from uuid import UUID
+
+from shared.env import assert_private, parse_api_keys, parse_env_file
+from shared.ollama import LOCAL_OLLAMA, require_local_ollama, require_qwen
 
 DEFAULT_SECRETS = Path.home() / ".lxp-analytics" / "secrets.env"
-LOCAL_OLLAMA = "http://127.0.0.1:11434"
-PROVIDER_ENV_KEYS = (
-    "OPENAI_API_KEY",
-    "ANTHROPIC_API_KEY",
-    "GEMINI_API_KEY",
-    "GROQ_API_KEY",
-    "MISTRAL_API_KEY",
-    "OLLAMA_API_KEY",
-    "AZURE_OPENAI_API_KEY",
-)
-
-
-def parse_env_file(text: str) -> dict[str, str]:
-    values: dict[str, str] = {}
-    for raw in text.splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        values[key.strip()] = value.strip().strip('"').strip("'")
-    return values
-
-
-def parse_api_keys(raw: str) -> dict[str, str]:
-    """Map a raw API key to the one tenant it may read."""
-    keys: dict[str, str] = {}
-    if not raw.strip():
-        return keys
-    for item in raw.split(","):
-        item = item.strip()
-        if not item:
-            continue
-        if ":" not in item:
-            raise ValueError("API keys must look like <tenant-uuid>:<key>")
-        tenant, key = item.split(":", 1)
-        tenant = str(UUID(tenant.strip()))
-        key = key.strip()
-        if not key:
-            raise ValueError("API keys must look like <tenant-uuid>:<key>")
-        keys[key] = tenant
-    return keys
-
-
-def require_local_ollama(url: str) -> str:
-    parsed = urlparse(url)
-    host = (parsed.hostname or "").lower()
-    if parsed.scheme != "http" or host not in {"127.0.0.1", "localhost"}:
-        raise ValueError("The AI service only calls Ollama on localhost.")
-    if parsed.username or parsed.password or parsed.query:
-        raise ValueError("The Ollama URL cannot carry credentials.")
-    port = parsed.port or 11434
-    return f"http://{host}:{port}"
-
-
-def require_qwen(model: str) -> str:
-    if model == "qwen2.5":
-        return "qwen2.5:3b"
-    if not model.startswith("qwen2.5:"):
-        raise ValueError("The only model is Qwen2.5.")
-    return model
-
-
-def assert_private(path: Path) -> None:
-    mode = path.stat().st_mode & 0o777
-    if mode & 0o077:
-        raise PermissionError(f"{path} must be mode 600")
-
-
-def strip_provider_keys() -> None:
-    for name in PROVIDER_ENV_KEYS:
-        os.environ.pop(name, None)
 
 
 @dataclass(frozen=True)

@@ -2,67 +2,31 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Response
-from fastapi.middleware.cors import CORSMiddleware
-from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+from fastapi import Depends, FastAPI, HTTPException
 
-from shared.auth import authorize
-from shared.metrics import REQUESTS
 from shared.settings import Settings
+from shared.web import add_cors, add_request_metrics, health_payload, metrics_response, tenant_dependency
 
 logger = logging.getLogger("simzy.ai")
 
 
 def create_ai_app(settings: Settings, answerer, ping, predictor=None, searcher=None) -> FastAPI:
     app = FastAPI(title="Simzy AI", docs_url="/docs")
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=["http://localhost:4200", "http://127.0.0.1:4200"],
-        allow_methods=["GET", "POST"],
-        allow_headers=["X-Tenant-Id", "X-Api-Key", "Content-Type"],
-    )
-
-    @app.middleware("http")
-    async def observe(request, call_next):
-        response = await call_next(request)
-        route = request.scope.get("route")
-        path = getattr(route, "path", request.url.path)
-        REQUESTS.labels("ai", request.method, path, str(response.status_code)).inc()
-        return response
-
-    def require_tenant(
-        x_tenant_id: str | None = Header(default=None),
-        x_api_key: str | None = Header(default=None),
-    ) -> str:
-        try:
-            return authorize(settings, x_tenant_id, x_api_key)
-        except PermissionError as exc:
-            code = str(exc)
-            if code in {"tenant-required", "tenant-invalid"}:
-                status = 400
-                detail = "X-Tenant-Id is required" if code == "tenant-required" else "X-Tenant-Id must be a UUID"
-            elif code == "key-tenant-mismatch":
-                status = 403
-                detail = "X-Api-Key does not match the tenant"
-            else:
-                status = 401
-                detail = "X-Api-Key is not valid"
-            raise HTTPException(status_code=status, detail=detail) from exc
+    add_cors(app, ["GET", "POST"])
+    add_request_metrics(app, "ai")
+    require_tenant = tenant_dependency(settings)
 
     @app.get("/health")
     def health():
-        database = bool(ping())
-        return {
-            "status": "ok" if database else "degraded",
-            "database": database,
-            "service": "ai",
-            "model": settings.ollama_model,
-            "ollama": settings.ollama_base_url,
-        }
+        return health_payload(
+            "ai",
+            bool(ping()),
+            {"model": settings.ollama_model, "ollama": settings.ollama_base_url},
+        )
 
     @app.get("/metrics")
     def metrics():
-        return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+        return metrics_response()
 
     @app.post("/v1/ask")
     def ask(body: dict, tenant: str = Depends(require_tenant)):
