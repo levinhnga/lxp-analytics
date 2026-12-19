@@ -3,7 +3,7 @@
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
-DATA_ROOT="${SIMZY_DATA:-$HOME/.simzy-data}"
+DATA_ROOT="${LXP_ANALYTICS_DATA:-${SIMZY_DATA:-$HOME/.lxp-analytics}}"
 AIRFLOW_HOME="$DATA_ROOT/airflow"
 VENV="$DATA_ROOT/airflow-venv"
 AIRFLOW="$VENV/bin/airflow"

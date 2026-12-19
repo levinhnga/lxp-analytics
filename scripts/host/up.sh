@@ -3,9 +3,9 @@
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
-SECRETS="${HOME}/.simzy-data/secrets.env"
+DATA_ROOT="${LXP_ANALYTICS_DATA:-${SIMZY_DATA:-$HOME/.lxp-analytics}}"
+SECRETS="${DATA_ROOT}/secrets.env"
 RUNTIME="${SIMZY_RUNTIME:-$ROOT/.runtime}"
-DATA_ROOT="${SIMZY_DATA:-$HOME/.simzy-data}"
 PG_BIN="${PG_BIN:-/opt/homebrew/opt/postgresql@16/bin}"
 PGDATA="$DATA_ROOT/postgres"
 PGSOCKET="$DATA_ROOT/run"

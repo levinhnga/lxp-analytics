@@ -2,7 +2,7 @@
 # Creates the host directories and a mode-600 secret file outside the repo.
 set -eu
 
-ROOT="${HOME}/.simzy-data"
+ROOT="${HOME}/.lxp-analytics"
 mkdir -p "$ROOT/parquet" "$ROOT/models" "$ROOT/traces"
 chmod 700 "$ROOT" "$ROOT/parquet" "$ROOT/models" "$ROOT/traces"
 

@@ -373,6 +373,8 @@ def test_platform_files_stay_local():
     assert "._*" not in ignore
     bootstrap = (root / "scripts" / "host" / "bootstrap_host.sh").read_text()
     assert "METABASE_ADMIN_EMAIL=admin@simzy.local" in bootstrap
+    assert ".lxp-analytics" in bootstrap
+    assert ".simzy-data" not in bootstrap
     sql = (root / "sql" / "01-platform.sql").read_text()
     assert "assert_tenant_isolation" in sql
     assert "metabase_reader" in sql

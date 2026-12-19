@@ -6,7 +6,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 from uuid import UUID
 
-DEFAULT_SECRETS = Path.home() / ".simzy-data" / "secrets.env"
+DEFAULT_SECRETS = Path.home() / ".lxp-analytics" / "secrets.env"
 LOCAL_OLLAMA = "http://127.0.0.1:11434"
 PROVIDER_ENV_KEYS = (
     "OPENAI_API_KEY",
@@ -122,8 +122,8 @@ class Settings:
         return cls(
             postgres_dsn=merged.get("POSTGRES_DSN", ""),
             valkey_url=merged.get("VALKEY_URL", "redis://127.0.0.1:6379/0"),
-            parquet_dir=Path(merged.get("PARQUET_DIR", str(Path.home() / ".simzy-data" / "parquet"))),
-            models_dir=Path(merged.get("MODELS_DIR", str(Path.home() / ".simzy-data" / "models"))),
+            parquet_dir=Path(merged.get("PARQUET_DIR", str(Path.home() / ".lxp-analytics" / "parquet"))),
+            models_dir=Path(merged.get("MODELS_DIR", str(Path.home() / ".lxp-analytics" / "models"))),
             lxp_sql_connection=merged.get("LXP_SQL_CONNECTION", ""),
             ollama_base_url=require_local_ollama(merged.get("OLLAMA_BASE_URL", LOCAL_OLLAMA)),
             ollama_model=require_qwen(merged.get("OLLAMA_MODEL", "qwen2.5:3b")),

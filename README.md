@@ -6,7 +6,7 @@ Two local FastAPI services share one PostgreSQL database on this machine. Commer
 - AI service, port 8092: operator questions through PydanticAI and Ollama at `http://127.0.0.1:11434`, model `qwen2.5:3b`. It also serves `/v1/predict` and `/v1/documents/search`.
 - Worker: reads the LXP SQL Server database with a read-only login, writes Parquet on disk, and upserts PostgreSQL.
 - Valkey is the job queue. Prometheus and Grafana OSS scrape the services. Loki and Promtail collect the local log files into Grafana. Metabase Open Source reads tenant views.
-- `scripts/host/up.sh` starts those programs on this machine. PostgreSQL data lives in `~/.simzy-data`. Stop them with `bash scripts/host/down.sh`.
+- `scripts/host/up.sh` starts those programs on this machine. PostgreSQL data lives in `~/.lxp-analytics`. Stop them with `bash scripts/host/down.sh`.
 
 Card numbers, tokens, OTPs, chat bodies, CV bodies, prompt text, and submission source never leave LXP.
 
@@ -24,14 +24,14 @@ Card numbers, tokens, OTPs, chat bodies, CV bodies, prompt text, and submission 
 bash scripts/host/bootstrap_host.sh
 ```
 
-That creates `~/.simzy-data/secrets.env` with mode 600. Set `LXP_SQL_CONNECTION` there to the read-only SQL Server login. Apply `lxp-api/LXP/sql/add_outbox_messages_20261219.sql` before the LXP app writes judge results or course completions.
+That creates `~/.lxp-analytics/secrets.env` with mode 600. Set `LXP_SQL_CONNECTION` there to the read-only SQL Server login. Apply `lxp-api/LXP/sql/add_outbox_messages_20261219.sql` before the LXP app writes judge results or course completions.
 
 ```sh
 cd lxp-analytics
 bash scripts/host/up.sh
 python3.12 -m venv .venv
 .venv/bin/pip install -e .
-set -a && . ~/.simzy-data/secrets.env && set +a
+set -a && . ~/.lxp-analytics/secrets.env && set +a
 .venv/bin/python -m api.analytics
 .venv/bin/python -m api.ai
 .venv/bin/python -m worker serve
