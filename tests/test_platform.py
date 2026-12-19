@@ -4,23 +4,24 @@ from uuid import UUID
 import pytest
 from fastapi.testclient import TestClient
 
-from simzy_data.analytics_app import create_analytics_app
-from simzy_data.ai_app import create_ai_app
-from simzy_data.ai_tools import read_named_dataset
-from simzy_data.auth import authorize
-from simzy_data.csvutil import rows_to_csv
-from simzy_data.datasets import activity_payload, country_payload
-from simzy_data.extract import ALL_SQL, assert_extract_sql_is_safe, parse_sqlserver
-from simzy_data.insights import SUGGESTION, build_insights
-from simzy_data.isolation import IsolationError, validate_batch
-from simzy_data.metabase_setup import DASHBOARDS, card_query
-from simzy_data.outbox import outbox_jobs, parse_course_completed, parse_judge
-from simzy_data.phase4.train import training_decision
-from simzy_data.settings import Settings, parse_api_keys, require_local_ollama, require_qwen
-from simzy_data.timezone_location import resolve
-from simzy_data.transform import Extracted, transform_all
-from simzy_data.webhooks import build_event, sign_body, validate_webhook_url
-from simzy_data.webhook_store import MemoryWebhookStore
+from api.ai.domain.datasets import read_named_dataset
+from api.ai.infrastructure.ollama import coerce_limit
+from api.ai.presentation.app import create_ai_app
+from api.analytics.domain.csv import rows_to_csv
+from api.analytics.domain.payloads import activity_payload, country_payload
+from api.analytics.domain.webhooks import build_event, sign_body, validate_webhook_url
+from api.analytics.infrastructure.webhook_store import MemoryWebhookStore
+from api.analytics.presentation.app import create_analytics_app
+from metabase.setup import DASHBOARDS, card_query
+from pipeline.extract import ALL_SQL, assert_extract_sql_is_safe, parse_sqlserver
+from pipeline.isolation import IsolationError, validate_batch
+from pipeline.timezone_location import resolve
+from pipeline.transform import Extracted, transform_all
+from shared.auth import authorize
+from shared.settings import Settings, parse_api_keys, require_local_langfuse, require_local_ollama, require_qwen
+from training.train import training_decision
+from worker.insights import SUGGESTION, build_insights
+from worker.outbox import outbox_jobs, parse_course_completed, parse_judge
 
 TENANT = "9f8b6d2e-1c4a-4f3b-9e7d-0a1b2c3d4e5f"
 OTHER = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
@@ -64,7 +65,10 @@ class Store:
         return {"rows": []}
 
     def campaign_deliveries(self, tenant_id, limit, offset):
-        return {"rows": [{"deliveryId": "recipient:1", "status": "sent", "sentAt": None, "openedAt": None, "clickedAt": None}]}
+        return {"rows": [{"deliveryId": "recipient:1", "campaignId": 3, "status": "sent", "sentAt": None, "openedAt": None, "clickedAt": None}]}
+
+    def prompt_usage(self, tenant_id):
+        return {"totalRequests": 4, "rows": [{"promptSectionId": 2, "requestCount": 4}]}
 
 
 def client():
@@ -168,6 +172,43 @@ def test_ai_answer_stays_on_the_injected_reader():
     )
     assert failed.status_code == 503
     assert "sk-live" not in failed.text
+
+
+def test_prompt_usage_stays_on_section_counts():
+    api, _, _ = client()
+    response = api.get(
+        "/v1/datasets/prompt-usage",
+        headers={"X-Tenant-Id": TENANT, "X-Api-Key": "top-secret"},
+    )
+    assert response.status_code == 200
+    assert response.json() == {"totalRequests": 4, "rows": [{"promptSectionId": 2, "requestCount": 4}]}
+    assert "email" not in response.text
+
+
+def test_prediction_and_document_search_stay_tenant_scoped():
+    def predictor(activity_kind, runtime_ms):
+        assert activity_kind == "attempt"
+        return {"passed": True, "probability": 0.8, "activityKind": activity_kind, "runtimeMs": runtime_ms}
+
+    def searcher(tenant_id, embedding, limit):
+        assert tenant_id == TENANT
+        return [{"documentId": "course:1", "score": 0.9}]
+
+    app = create_ai_app(settings(), lambda tenant_id, question: "ok", lambda: True, predictor, searcher)
+    api = TestClient(app)
+    headers = {"X-Tenant-Id": TENANT, "X-Api-Key": "top-secret"}
+    predicted = api.post("/v1/predict", headers=headers, json={"activityKind": "attempt", "runtimeMs": 12})
+    assert predicted.json()["passed"] is True
+    found = api.post("/v1/documents/search", headers=headers, json={"limit": 5})
+    assert found.json()["documents"][0]["documentId"] == "course:1"
+    missing = TestClient(create_ai_app(settings(), lambda tenant_id, question: "ok", lambda: True))
+    assert missing.post("/v1/predict", headers=headers, json={"activityKind": "attempt", "runtimeMs": 12}).status_code == 404
+
+
+def test_tool_limit_accepts_a_schema_object_from_the_small_model():
+    assert coerce_limit({"default": 20, "type": "integer"}) == 20
+    assert coerce_limit("15") == 15
+    assert coerce_limit("nope") == 20
 
 
 def test_dataset_tool_rejects_unknown_names():
@@ -285,7 +326,13 @@ def test_ollama_settings_reject_a_remote_model():
     with pytest.raises(ValueError):
         require_local_ollama("https://api.openai.com/v1")
     with pytest.raises(ValueError):
+        require_local_langfuse("https://cloud.langfuse.com")
+    assert require_local_langfuse("") == ""
+    assert require_local_langfuse("http://127.0.0.1:3002") == "http://127.0.0.1:3002"
+    with pytest.raises(ValueError):
         require_qwen("gpt-4o")
+    assert require_qwen("qwen2.5") == "qwen2.5:3b"
+    assert require_qwen("qwen2.5:3b") == "qwen2.5:3b"
     assert parse_api_keys(f"{TENANT}:abc") == {"abc": str(UUID(TENANT))}
 
 
@@ -310,6 +357,8 @@ def test_platform_files_stay_local():
         assert banned not in script
     assert "5433" in script
     assert "valkey-server" in script
+    bootstrap = (root / "scripts" / "bootstrap_host.sh").read_text()
+    assert "METABASE_ADMIN_EMAIL=admin@simzy.local" in bootstrap
     sql = (root / "sql" / "01-platform.sql").read_text()
     assert "assert_tenant_isolation" in sql
     assert "metabase_reader" in sql
