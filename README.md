@@ -6,6 +6,7 @@ Two local FastAPI services share one PostgreSQL database on this machine. Commer
 - AI service, port 8092: operator questions through PydanticAI and Ollama at `http://127.0.0.1:11434`, model `qwen2.5`.
 - Worker: reads the LXP SQL Server database with a read-only login, writes Parquet on disk, and upserts PostgreSQL.
 - Valkey is the job queue. Prometheus and Grafana OSS scrape the services. Metabase Open Source reads tenant views.
+- `scripts/up.sh` starts those programs on this machine. PostgreSQL data lives in `~/.simzy-data`. Stop them with `bash scripts/down.sh`.
 
 Card numbers, tokens, OTPs, chat bodies, CV bodies, prompt text, and submission source never leave LXP.
 
@@ -18,8 +19,8 @@ bash scripts/bootstrap_host.sh
 That creates `~/.simzy-data/secrets.env` with mode 600. Set `LXP_SQL_CONNECTION` there to the read-only SQL Server login. Apply `lxp-api/LXP/sql/add_outbox_messages_20261219.sql` before the LXP app writes judge results or course completions.
 
 ```sh
-bash scripts/up.sh
 cd lxp-analytics
+bash scripts/up.sh
 python3.12 -m venv .venv
 .venv/bin/pip install -e .
 set -a && . ~/.simzy-data/secrets.env && set +a
@@ -37,7 +38,7 @@ Ollama is separate. Install the local program, then `ollama pull qwen2.5`. The A
 .venv/bin/python -m simzy_data.metabase.setup
 ```
 
-Metabase is the open-source image. It has no SMTP server and no external model key. Its login can read only the views in schema `metabase`.
+Metabase is the open-source jar. It has no SMTP server and no external model key. Its login can read only the views in schema `metabase`. Stop the local programs with `bash scripts/down.sh`.
 
 ## Phase 4, still on this machine
 
@@ -45,6 +46,6 @@ Metabase is the open-source image. It has no SMTP server and no external model k
 - `pgvector` is installed on the same PostgreSQL instance. `mart.document_embedding` stays empty until document search is needed.
 - dbt Core files are in `dbt/`. They write schema `dbt_kpi` and are not scheduled. Copy `profiles.yml.example` to `~/.dbt/profiles.yml`. Do not create a dbt Cloud account.
 - `bash scripts/airbyte_community.sh` stops while LXP is the only source. It does not open an Airbyte Cloud workspace.
-- `phase4/langfuse/docker-compose.yml` is local Langfuse core and is not started by `scripts/up.sh`. Do not create a Langfuse Cloud project.
+- Langfuse is optional and is not started by `scripts/up.sh`. Do not create a Langfuse Cloud project.
 - Webhooks are registered on the analytics service at `/v1/webhooks`.
 # lxp-analytics

@@ -304,9 +304,12 @@ def test_metabase_cards_read_tenant_views_only():
 
 def test_platform_files_stay_local():
     root = __import__("pathlib").Path(__file__).parents[1]
-    compose = (root / "docker-compose.yml").read_text().lower()
-    for banned in ("openai", "azure", "metabase cloud", "grafana.net", "dbt cloud", "langfuse.com"):
-        assert banned not in compose
+    assert not (root / "docker-compose.yml").exists()
+    script = (root / "scripts" / "up.sh").read_text().lower()
+    for banned in ("openai", "azure", "metabase cloud", "grafana.net", "dbt cloud", "langfuse.com", "docker"):
+        assert banned not in script
+    assert "5433" in script
+    assert "valkey-server" in script
     sql = (root / "sql" / "01-platform.sql").read_text()
     assert "assert_tenant_isolation" in sql
     assert "metabase_reader" in sql

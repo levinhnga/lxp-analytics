@@ -148,7 +148,7 @@ def _database(base: str, headers: dict, settings) -> int:
             "name": "Simzy marts",
             "details": {
                 "host": settings.metabase_db_host,
-                "port": 5432,
+                "port": 5433,
                 "dbname": "simzy_data",
                 "user": "metabase_reader",
                 "password": settings.metabase_reader_password,

@@ -135,7 +135,7 @@ class Settings:
             metabase_admin_email=merged.get("METABASE_ADMIN_EMAIL", "admin@localhost"),
             metabase_admin_password=merged.get("METABASE_ADMIN_PASSWORD", ""),
             metabase_reader_password=merged.get("METABASE_READER_PASSWORD", ""),
-            metabase_db_host=merged.get("METABASE_DB_HOST", "postgres"),
+            metabase_db_host=merged.get("METABASE_DB_HOST", "127.0.0.1"),
             secrets_file=secrets_path,
         )
 
