@@ -8,8 +8,10 @@ api/ai/application/ask.py
 api/ai/domain/__init__.py
 api/ai/domain/datasets.py
 api/ai/infrastructure/__init__.py
+api/ai/infrastructure/documents.py
 api/ai/infrastructure/ollama.py
 api/ai/infrastructure/postgres.py
+api/ai/infrastructure/predict.py
 api/ai/presentation/__init__.py
 api/ai/presentation/app.py
 api/analytics/__init__.py
@@ -39,6 +41,8 @@ metabase/__init__.py
 metabase/__main__.py
 metabase/setup.py
 pipeline/__init__.py
+pipeline/__main__.py
+pipeline/embed.py
 pipeline/extract.py
 pipeline/isolation.py
 pipeline/land.py

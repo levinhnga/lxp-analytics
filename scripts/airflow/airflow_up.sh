@@ -28,14 +28,18 @@ export no_proxy="*"
 mkdir -p "$AIRFLOW_HOME" "$DATA_ROOT/logs" "$DATA_ROOT/run"
 chmod 700 "$AIRFLOW_HOME"
 
+if ! command -v uv >/dev/null 2>&1; then
+  echo "uv is required to install Airflow. Install uv, then rerun this script." >&2
+  exit 1
+fi
+
 if [ ! -x "$AIRFLOW" ]; then
-  python3.12 -m venv "$VENV"
-  "$VENV/bin/pip" install --upgrade pip
-  "$VENV/bin/pip" install "apache-airflow==2.10.5" --constraint "$CONSTRAINTS"
+  uv venv --python 3.12 "$VENV"
+  uv pip install --python "$VENV/bin/python" "apache-airflow==2.10.5" --constraint "$CONSTRAINTS"
 fi
 # The native Darwin setproctitle build SIGSEGVs after gunicorn fork on macOS 26.
 # Airflow still imports the module, so replace it with a pure-Python stand-in.
-"$VENV/bin/pip" uninstall -y setproctitle >/dev/null 2>&1 || true
+uv pip uninstall --python "$VENV/bin/python" setproctitle >/dev/null 2>&1 || true
 SITE=$("$VENV/bin/python" -c "import sysconfig; print(sysconfig.get_path('purelib'))")
 cat > "$SITE/setproctitle.py" <<'EOF'
 """Pure-Python stand-in used by local Airflow on macOS."""

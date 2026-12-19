@@ -17,6 +17,7 @@ Card numbers, tokens, OTPs, chat bodies, CV bodies, prompt text, and submission 
 - `pipeline/`: extract, transform, and load from LXP into PostgreSQL.
 - `training/`, `metabase/`, `shared/`: model training, dashboard setup, and settings used by more than one process.
 - `sql/`, `dbt/`, `scripts/`, `observability/`: database, transforms, host scripts, and monitoring. Shell scripts live under `scripts/host`, `scripts/sql`, `scripts/airflow`, and `scripts/airbyte`.
+- `tests/`: one test file per module, in folders that match the code (`tests/api`, `tests/airflow`, `tests/dbt`, `tests/worker`, `tests/pipeline`).
 
 ## First run
 
@@ -24,13 +25,12 @@ Card numbers, tokens, OTPs, chat bodies, CV bodies, prompt text, and submission 
 bash scripts/host/bootstrap_host.sh
 ```
 
-That creates `~/.lxp-analytics/secrets.env` with mode 600. Set `LXP_SQL_CONNECTION` there to the read-only SQL Server login. Apply `lxp-api/LXP/sql/add_outbox_messages_20261219.sql` before the LXP app writes judge results or course completions.
+That creates `~/.lxp-analytics/secrets.env` with mode 600. Set `LXP_SQL_CONNECTION` there to the read-only SQL Server login. Apply `lxp-api/LXP/sql/add_outbox_messages_20261219.sql` before the LXP app writes judge results or course completions. Python dependencies are installed with `uv`.
 
 ```sh
 cd lxp-analytics
 bash scripts/host/up.sh
-python3.12 -m venv .venv
-.venv/bin/pip install -e .
+bash scripts/host/sync.sh
 set -a && . ~/.lxp-analytics/secrets.env && set +a
 .venv/bin/python -m api.analytics
 .venv/bin/python -m api.ai
