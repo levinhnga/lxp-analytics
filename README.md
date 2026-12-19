@@ -25,7 +25,7 @@ Card numbers, tokens, OTPs, chat bodies, CV bodies, prompt text, and submission 
 bash scripts/host/bootstrap_host.sh
 ```
 
-That creates `~/.lxp-analytics/secrets.env` with mode 600. Set `LXP_SQL_CONNECTION` there to the read-only SQL Server login. Apply `lxp-api/LXP/sql/add_outbox_messages_20261219.sql` before the LXP app writes judge results or course completions. Python dependencies are installed with `uv`.
+That creates `~/.lxp-analytics/secrets.env` with mode 600. Set `LXP_SQL_CONNECTION` there to the read-only SQL Server login. The worker crawls LXP tables directly. Python dependencies are installed with `uv`.
 
 ```sh
 cd lxp-analytics
@@ -38,7 +38,7 @@ set -a && . ~/.lxp-analytics/secrets.env && set +a
 bash scripts/airflow/airflow_up.sh
 ```
 
-Airflow listens on `http://127.0.0.1:8080` and runs `python -m worker batch` every day at 02:00 Europe/Paris. The DAG is `lxp_warehouse_batch`. `worker serve` stays a long-running process and is not an Airflow task. The batch still needs `LXP_SQL_CONNECTION` before it can copy data.
+Airflow listens on `http://127.0.0.1:8080` and runs `python -m worker batch` every day at 02:00 Europe/Paris. The DAG is `lxp_warehouse_batch`. That batch is a full crawl of the LXP tables the warehouse needs. `worker serve` stays a long-running process and is not an Airflow task. The batch still needs `LXP_SQL_CONNECTION` before it can copy data.
 
 The analytics and AI processes listen on 127.0.0.1. Copy the master-tenant API key from the secret file into the backoffice `analyticsApiKey` setting. The country report, prompt usage report, and marketing dashboard call the analytics service when that key is set, and use LXP when it is not. Backoffice `Ask analytics` calls `/v1/ask`.
 

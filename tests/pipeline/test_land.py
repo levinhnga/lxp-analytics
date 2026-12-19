@@ -6,12 +6,10 @@ from tests.conftest import NOW
 def test_land_and_load_writes_parquet_and_calls_the_loader(tmp_path):
     seen = {}
 
-    def loader(frames, full):
-        seen["full"] = full
+    def loader(frames):
         seen["names"] = set(frames)
 
-    frames = land_and_load(Extracted(), tmp_path, loader, True, NOW)
-    assert seen["full"] is True
+    frames = land_and_load(Extracted(), tmp_path, loader, NOW)
     assert "users" in seen["names"]
     assert frames["users"] == []
     assert (tmp_path / "users.parquet").is_file()

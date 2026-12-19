@@ -209,9 +209,7 @@ CREATE TABLE kpi.insight (
 CREATE TABLE app.load_state (
     id integer PRIMARY KEY CHECK (id = 1),
     batch_ready boolean NOT NULL DEFAULT false,
-    last_batch_at timestamptz,
-    last_incremental_at timestamptz,
-    outbox_cursor bigint NOT NULL DEFAULT 0
+    last_batch_at timestamptz
 );
 
 INSERT INTO app.load_state (id) VALUES (1);

@@ -215,14 +215,6 @@ FROM TenantAiUsages
 WHERE TenantId IS NOT NULL
 """
 
-OUTBOX_SQL = """
-SELECT Id AS id, TenantId AS tenant_id, EventType AS event_type,
-       AggregateType AS aggregate_type, AggregateId AS aggregate_id
-FROM OutboxMessages
-WHERE Id > %s
-ORDER BY Id
-"""
-
 ALL_SQL = (
     TENANTS_SQL,
     USERS_SQL,
@@ -240,7 +232,6 @@ ALL_SQL = (
     PROMPT_COUNTS_SQL,
     USER_AI_SQL,
     TENANT_AI_SQL,
-    OUTBOX_SQL,
 )
 
 

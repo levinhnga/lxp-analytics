@@ -3,8 +3,7 @@ from __future__ import annotations
 import logging
 
 from shared.metrics import LOADS
-from worker.batch import run_batch, run_incremental, write_tenant_insights
-from worker.outbox_poll import poll_outbox
+from worker.batch import run_batch, write_tenant_insights
 from worker.queue import ValkeyQueue
 
 logger = logging.getLogger("simzy.worker")
@@ -14,8 +13,6 @@ def handle_job(settings, job: dict) -> None:
     kind = job.get("type")
     if kind == "batch":
         run_batch(settings)
-    elif kind == "incremental":
-        run_incremental(settings, job)
     elif kind == "write_insights":
         write_tenant_insights(settings)
     else:
@@ -34,10 +31,6 @@ def serve(settings) -> None:
             logger.warning("queue pop failed: %s", type(exc).__name__)
             job = None
         if job is None:
-            try:
-                poll_outbox(settings)
-            except Exception as exc:
-                logger.warning("outbox poll failed: %s", type(exc).__name__)
             continue
         try:
             handle_job(settings, job)

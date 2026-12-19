@@ -18,19 +18,10 @@ from pipeline.queries import (
     TENANTS_SQL,
     USER_AI_SQL,
     USERS_SQL,
-    OUTBOX_SQL,
 )
 from pipeline.sqlserver import connect_lxp, fetch
 
-__all__ = [
-    "OUTBOX_SQL",
-    "connect_lxp",
-    "extract_all",
-    "extract_course_completed",
-    "extract_global_judge",
-    "extract_project_judge",
-    "fetch",
-]
+__all__ = ["connect_lxp", "extract_all", "fetch"]
 
 
 def extract_all(connection) -> Extracted:
@@ -51,39 +42,4 @@ def extract_all(connection) -> Extracted:
         prompt_counts=fetch(connection, PROMPT_COUNTS_SQL),
         user_ai_usage=fetch(connection, USER_AI_SQL),
         tenant_ai_usage=fetch(connection, TENANT_AI_SQL),
-    )
-
-
-def extract_course_completed(connection, user_id: str, course_id: int) -> Extracted:
-    return Extracted(
-        enrollments=fetch(
-            connection,
-            ENROLLMENTS_SQL + " AND UserId = %s AND CourseId = %s",
-            (user_id, course_id),
-        ),
-        completions=fetch(
-            connection,
-            COMPLETIONS_SQL + " AND UserId = %s AND CourseId = %s",
-            (user_id, course_id),
-        ),
-    )
-
-
-def extract_global_judge(connection, user_id: str, linked_entity_id: int | None) -> Extracted:
-    return Extracted(
-        submissions=fetch(
-            connection,
-            SUBMISSIONS_SQL + " AND UserId = %s AND (%s IS NULL OR LinkedEntityId = %s)",
-            (user_id, linked_entity_id, linked_entity_id),
-        )
-    )
-
-
-def extract_project_judge(connection, user_id: str, project_id: int) -> Extracted:
-    return Extracted(
-        project_submissions=fetch(
-            connection,
-            PROJECT_SUBMISSIONS_SQL + " AND UserId = %s AND ProjectId = %s",
-            (user_id, project_id),
-        )
     )

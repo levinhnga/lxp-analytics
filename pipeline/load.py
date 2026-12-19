@@ -5,7 +5,7 @@ from psycopg import sql
 from pipeline.tables import TABLES, TableSpec
 
 
-def load_frames(connection, frames: dict[str, list[dict]], full: bool) -> None:
+def load_frames(connection, frames: dict[str, list[dict]]) -> None:
     with connection.transaction():
         for spec in TABLES:
             connection.execute(
@@ -20,20 +20,14 @@ def load_frames(connection, frames: dict[str, list[dict]], full: bool) -> None:
             records = frames.get(spec.name) or []
             if not records:
                 continue
-            if full:
-                _delete_missing(connection, spec)
+            _delete_missing(connection, spec)
             _upsert(connection, spec)
         connection.execute("SELECT app.rebuild_mart()")
         connection.execute("SELECT app.refresh_kpis()")
         connection.execute("SELECT metabase.refresh_tenant_views()")
-        if full:
-            connection.execute(
-                "UPDATE app.load_state SET batch_ready = true, last_batch_at = now() WHERE id = 1"
-            )
-        else:
-            connection.execute(
-                "UPDATE app.load_state SET last_incremental_at = now() WHERE id = 1"
-            )
+        connection.execute(
+            "UPDATE app.load_state SET batch_ready = true, last_batch_at = now() WHERE id = 1"
+        )
 
 
 def _copy(connection, schema: str, spec: TableSpec, records: list[dict]) -> None:

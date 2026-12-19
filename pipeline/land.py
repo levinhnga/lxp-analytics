@@ -12,8 +12,8 @@ def prepare_frames(extracted: Extracted, extracted_at: datetime | None = None) -
     return transform_all(extracted, extracted_at or datetime.now(timezone.utc))
 
 
-def land_and_load(extracted: Extracted, parquet_dir: Path, loader, full: bool, extracted_at: datetime | None = None):
+def land_and_load(extracted: Extracted, parquet_dir: Path, loader, extracted_at: datetime | None = None):
     frames = prepare_frames(extracted, extracted_at)
     write_parquet(parquet_dir, frames)
-    loader(frames, full)
+    loader(frames)
     return frames
