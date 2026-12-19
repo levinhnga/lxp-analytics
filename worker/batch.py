@@ -1,27 +1,17 @@
 from __future__ import annotations
 
-from pipeline.extract import connect_lxp, extract_all
-from pipeline.land import land_and_load
-from pipeline.load import load_frames
+from pipeline.crawl import crawl
 from shared.metrics import LOADS
 from worker.notify import notify_refresh
 
 
-def run_batch(settings) -> dict[str, list[dict]]:
+def run_batch(settings) -> list[str]:
     _require_connections(settings)
-    extracted = _extract(settings)
-    frames = land_and_load(extracted, settings.parquet_dir, lambda rows: load_warehouse(settings, rows))
+    tenants = crawl(settings)
     LOADS.labels("batch").inc()
-    notify_refresh(settings, sorted({row["tenant_id"] for row in frames.get("tenants", [])}))
+    notify_refresh(settings, tenants)
     write_tenant_insights(settings)
-    return frames
-
-
-def load_warehouse(settings, frames) -> None:
-    import psycopg
-
-    with psycopg.connect(settings.postgres_dsn) as connection:
-        load_frames(connection, frames)
+    return tenants
 
 
 def write_tenant_insights(settings) -> None:
@@ -36,14 +26,6 @@ def write_tenant_insights(settings) -> None:
             settings.inactivity_days,
             settings.subscription_ending_days,
         )
-
-
-def _extract(settings):
-    connection = connect_lxp(settings.lxp_sql_connection)
-    try:
-        return extract_all(connection)
-    finally:
-        connection.close()
 
 
 def _require_connections(settings) -> None:

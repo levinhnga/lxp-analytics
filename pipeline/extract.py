@@ -1,45 +1,39 @@
 from __future__ import annotations
 
 from pipeline.extracted import Extracted
-from pipeline.queries import (
-    ACTIVITIES_SQL,
-    ATTEMPTS_SQL,
-    AUTOMATIONS_SQL,
-    COMPLETIONS_SQL,
-    COURSES_SQL,
-    ENROLLMENTS_SQL,
-    INTERVIEWS_SQL,
-    PROJECT_SUBMISSIONS_SQL,
-    PROMPT_COUNTS_SQL,
-    RECIPIENTS_SQL,
-    SUBMISSIONS_SQL,
-    SUBSCRIPTIONS_SQL,
-    TENANT_AI_SQL,
-    TENANTS_SQL,
-    USER_AI_SQL,
-    USERS_SQL,
-)
-from pipeline.sqlserver import connect_lxp, fetch
+from pipeline.sources import SOURCES_BY_NAME
+from pipeline.sqlserver import DEFAULT_PAGE_SIZE, connect_lxp, fetch, iter_pages
 
-__all__ = ["connect_lxp", "extract_all", "fetch"]
+__all__ = ["connect_lxp", "extract_all", "extract_pages", "fetch"]
 
 
-def extract_all(connection) -> Extracted:
-    return Extracted(
-        tenants=fetch(connection, TENANTS_SQL),
-        users=fetch(connection, USERS_SQL),
-        courses=fetch(connection, COURSES_SQL),
-        activities=fetch(connection, ACTIVITIES_SQL),
-        enrollments=fetch(connection, ENROLLMENTS_SQL),
-        completions=fetch(connection, COMPLETIONS_SQL),
-        attempts=fetch(connection, ATTEMPTS_SQL),
-        submissions=fetch(connection, SUBMISSIONS_SQL),
-        project_submissions=fetch(connection, PROJECT_SUBMISSIONS_SQL),
-        interviews=fetch(connection, INTERVIEWS_SQL),
-        subscriptions=fetch(connection, SUBSCRIPTIONS_SQL),
-        recipients=fetch(connection, RECIPIENTS_SQL),
-        automations=fetch(connection, AUTOMATIONS_SQL),
-        prompt_counts=fetch(connection, PROMPT_COUNTS_SQL),
-        user_ai_usage=fetch(connection, USER_AI_SQL),
-        tenant_ai_usage=fetch(connection, TENANT_AI_SQL),
-    )
+def extract_pages(connection, source_name: str, page_size: int = DEFAULT_PAGE_SIZE, cursor: str | None = None):
+    source = SOURCES_BY_NAME[source_name]
+    yield from iter_pages(connection, source.statement, source.keys, page_size, cursor)
+
+
+def extract_all(connection, page_size: int = DEFAULT_PAGE_SIZE) -> Extracted:
+    extracted = Extracted()
+    for name in (
+        "tenants",
+        "users",
+        "courses",
+        "activities",
+        "enrollments",
+        "completions",
+        "attempts",
+        "submissions",
+        "project_submissions",
+        "interviews",
+        "subscriptions",
+        "recipients",
+        "automations",
+        "prompt_counts",
+        "user_ai_usage",
+        "tenant_ai_usage",
+    ):
+        rows: list[dict] = []
+        for page in extract_pages(connection, name, page_size):
+            rows.extend(page)
+        setattr(extracted, name, rows)
+    return extracted

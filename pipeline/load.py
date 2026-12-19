@@ -2,32 +2,48 @@ from __future__ import annotations
 
 from psycopg import sql
 
+from pipeline.sources import INCREMENTAL_TABLES
 from pipeline.tables import TABLES, TableSpec
 
 
 def load_frames(connection, frames: dict[str, list[dict]]) -> None:
     with connection.transaction():
-        for spec in TABLES:
-            connection.execute(
-                sql.SQL("TRUNCATE TABLE {}.{}").format(sql.Identifier("staging"), sql.Identifier(spec.name))
-            )
+        truncate_staging(connection)
+        loaded = set()
         for spec in TABLES:
             records = frames.get(spec.name) or []
             if records:
-                _copy(connection, "staging", spec, records)
-        connection.execute("SELECT app.assert_tenant_isolation()")
-        for spec in TABLES:
-            records = frames.get(spec.name) or []
-            if not records:
-                continue
-            _delete_missing(connection, spec)
-            _upsert(connection, spec)
-        connection.execute("SELECT app.rebuild_mart()")
-        connection.execute("SELECT app.refresh_kpis()")
-        connection.execute("SELECT metabase.refresh_tenant_views()")
+                copy_records(connection, spec, records)
+                loaded.add(spec.name)
+        finish_load(connection, loaded, frozenset())
+
+
+def truncate_staging(connection) -> None:
+    for spec in TABLES:
         connection.execute(
-            "UPDATE app.load_state SET batch_ready = true, last_batch_at = now() WHERE id = 1"
+            sql.SQL("TRUNCATE TABLE {}.{}").format(sql.Identifier("staging"), sql.Identifier(spec.name))
         )
+
+
+def copy_records(connection, spec: TableSpec, records: list[dict]) -> None:
+    if records:
+        _copy(connection, "staging", spec, records)
+
+
+def finish_load(connection, loaded: set[str], incremental: frozenset[str] = INCREMENTAL_TABLES) -> None:
+    connection.execute("SELECT app.assert_tenant_isolation()")
+    for spec in TABLES:
+        if spec.name not in loaded:
+            continue
+        if spec.name not in incremental:
+            _delete_missing(connection, spec)
+        _upsert(connection, spec)
+    connection.execute("SELECT app.rebuild_mart()")
+    connection.execute("SELECT app.refresh_kpis()")
+    connection.execute("SELECT metabase.refresh_tenant_views()")
+    connection.execute(
+        "UPDATE app.load_state SET batch_ready = true, last_batch_at = now() WHERE id = 1"
+    )
 
 
 def _copy(connection, schema: str, spec: TableSpec, records: list[dict]) -> None:

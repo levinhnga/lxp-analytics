@@ -6,3 +6,4 @@ def test_platform_sql_isolates_tenants_and_limits_metabase():
     assert "assert_tenant_isolation" in sql
     assert "metabase_reader" in sql
     assert "CREATE SCHEMA mart" in sql
+    assert "app.extract_cursor" in sql

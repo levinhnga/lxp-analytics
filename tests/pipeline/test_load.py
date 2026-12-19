@@ -1,4 +1,4 @@
-from pipeline.load import load_frames
+from pipeline.load import finish_load, load_frames
 
 
 class FakeTxn:
@@ -28,3 +28,11 @@ def test_full_load_checks_isolation_and_marks_the_batch_ready():
     assert "rebuild_mart" in joined
     assert "refresh_kpis" in joined
     assert "batch_ready" in joined
+
+
+def test_incremental_load_skips_deleting_missing_learning_activity():
+    connection = FakeConn()
+    finish_load(connection, {"learning_activity"}, frozenset({"learning_activity"}))
+    joined = " ".join(connection.statements)
+    assert "INSERT INTO" in joined
+    assert "DELETE FROM" not in joined

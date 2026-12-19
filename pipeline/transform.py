@@ -34,9 +34,41 @@ def transform_all(extracted: Extracted, extracted_at: datetime) -> dict[str, lis
         "ai_usage": _usage(extracted, extracted_at),
     }
     for name, records in frames.items():
-        assert_safe_records(records)
-        validate_batch(records, TABLES_BY_NAME[name].key)
+        _check(name, records)
     return frames
+
+
+def transform_source(source_name: str, rows: list[dict], extracted_at: datetime) -> list[dict]:
+    extracted_at = as_dt(extracted_at)
+    extracted = Extracted(**{source_name: rows})
+    table, records = _SOURCE_TRANSFORMS[source_name](extracted, extracted_at)
+    _check(table, records)
+    return records
+
+
+def _check(table: str, records: list[dict]) -> None:
+    assert_safe_records(records)
+    validate_batch(records, TABLES_BY_NAME[table].key)
+
+
+_SOURCE_TRANSFORMS = {
+    "tenants": lambda extracted, extracted_at: ("tenants", _tenants(extracted.tenants, extracted_at)),
+    "users": lambda extracted, extracted_at: ("users", _users(extracted.users, extracted_at)),
+    "courses": lambda extracted, extracted_at: ("courses", _courses(extracted.courses, extracted_at)),
+    "activities": lambda extracted, extracted_at: ("activities", _activities(extracted.activities, extracted_at)),
+    "enrollments": lambda extracted, extracted_at: ("enrollments", _enrollments(extracted.enrollments, extracted_at)),
+    "completions": lambda extracted, extracted_at: ("completions", _completions(extracted.completions, extracted_at)),
+    "attempts": lambda extracted, extracted_at: ("learning_activity", _activity(extracted, extracted_at)),
+    "submissions": lambda extracted, extracted_at: ("learning_activity", _activity(extracted, extracted_at)),
+    "project_submissions": lambda extracted, extracted_at: ("learning_activity", _activity(extracted, extracted_at)),
+    "interviews": lambda extracted, extracted_at: ("learning_activity", _activity(extracted, extracted_at)),
+    "subscriptions": lambda extracted, extracted_at: ("subscriptions", _subscriptions(extracted.subscriptions, extracted_at)),
+    "recipients": lambda extracted, extracted_at: ("marketing_delivery", _deliveries(extracted, extracted_at)),
+    "automations": lambda extracted, extracted_at: ("marketing_delivery", _deliveries(extracted, extracted_at)),
+    "prompt_counts": lambda extracted, extracted_at: ("ai_usage", _usage(extracted, extracted_at)),
+    "user_ai_usage": lambda extracted, extracted_at: ("ai_usage", _usage(extracted, extracted_at)),
+    "tenant_ai_usage": lambda extracted, extracted_at: ("ai_usage", _usage(extracted, extracted_at)),
+}
 
 
 def _tenants(rows: list[dict], extracted_at: datetime) -> list[dict]:

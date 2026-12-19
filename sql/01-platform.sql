@@ -214,6 +214,11 @@ CREATE TABLE app.load_state (
 
 INSERT INTO app.load_state (id) VALUES (1);
 
+CREATE TABLE app.extract_cursor (
+    source text PRIMARY KEY,
+    last_key text NOT NULL DEFAULT ''
+);
+
 CREATE TABLE app.webhooks (
     id uuid PRIMARY KEY,
     tenant_id uuid NOT NULL,

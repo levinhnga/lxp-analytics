@@ -31,6 +31,7 @@ class Settings:
     metabase_reader_password: str
     metabase_db_host: str
     secrets_file: Path
+    extract_page_size: int = 5000
 
     @classmethod
     def load(cls, environ: dict[str, str] | None = None, secrets_text: str | None = None) -> Settings:
@@ -69,8 +70,15 @@ class Settings:
             metabase_reader_password=merged.get("METABASE_READER_PASSWORD", ""),
             metabase_db_host=merged.get("METABASE_DB_HOST", "127.0.0.1"),
             secrets_file=secrets_path,
+            extract_page_size=_page_size(merged.get("EXTRACT_PAGE_SIZE", "5000")),
         )
 
     @classmethod
     def from_mapping(cls, values: dict[str, str]) -> Settings:
         return cls.load(environ=values, secrets_text="")
+
+
+def _page_size(value: str) -> int:
+    from pipeline.sqlserver import page_size
+
+    return page_size(int(value))

@@ -11,7 +11,7 @@ LOCAL_TZ = pendulum.timezone("Europe/Paris")
 
 with DAG(
     dag_id="lxp_warehouse_batch",
-    description="Daily full pull from LXP into the local warehouse.",
+    description="Daily paged pull from LXP into the local warehouse.",
     start_date=pendulum.datetime(2026, 12, 19, tz=LOCAL_TZ),
     schedule=CronTriggerTimetable("0 2 * * *", timezone=LOCAL_TZ),
     catchup=False,

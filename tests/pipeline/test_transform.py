@@ -1,5 +1,5 @@
 from pipeline.extracted import Extracted
-from pipeline.transform import transform_all
+from pipeline.transform import transform_all, transform_source
 from tests.conftest import NOW, TENANT, USER
 
 
@@ -35,3 +35,21 @@ def test_transform_drops_sensitive_fields():
     assert "email" not in frames["users"][0]
     assert "SECRET" not in str(frames["learning_activity"][0])
     assert "output" not in frames["learning_activity"][0]
+
+
+def test_transform_source_maps_one_page():
+    records = transform_source(
+        "users",
+        [
+            {
+                "user_id": USER,
+                "tenant_id": TENANT,
+                "time_zone": None,
+                "is_active": 1,
+                "is_deleted": 0,
+                "is_anonymous": 0,
+            }
+        ],
+        NOW,
+    )
+    assert records[0]["country"] == "Vietnam"

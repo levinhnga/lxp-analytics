@@ -38,7 +38,7 @@ set -a && . ~/.lxp-analytics/secrets.env && set +a
 bash scripts/airflow/airflow_up.sh
 ```
 
-Airflow listens on `http://127.0.0.1:8080` and runs `python -m worker batch` every day at 02:00 Europe/Paris. The DAG is `lxp_warehouse_batch`. That batch is a full crawl of the LXP tables the warehouse needs. `worker serve` stays a long-running process and is not an Airflow task. The batch still needs `LXP_SQL_CONNECTION` before it can copy data.
+Airflow listens on `http://127.0.0.1:8080` and runs `python -m worker batch` every day at 02:00 Europe/Paris. The DAG is `lxp_warehouse_batch`. The batch reads LXP in pages of 5000 rows, copies each page into PostgreSQL, and writes Parquet from the warehouse. Learning activity is incremental after the first crawl. Dimension tables are still a full paged snapshot so updates and deletes stay visible. `worker serve` stays a long-running process and is not an Airflow task. The batch still needs `LXP_SQL_CONNECTION` before it can copy data.
 
 The analytics and AI processes listen on 127.0.0.1. Copy the master-tenant API key from the secret file into the backoffice `analyticsApiKey` setting. The country report, prompt usage report, and marketing dashboard call the analytics service when that key is set, and use LXP when it is not. Backoffice `Ask analytics` calls `/v1/ask`.
 
