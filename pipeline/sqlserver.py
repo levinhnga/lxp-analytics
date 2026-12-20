@@ -17,6 +17,7 @@ def parse_sqlserver(connection: str) -> dict[str, str | int]:
     server = parts.get("server") or parts.get("data source")
     if not server:
         raise ValueError("LXP SQL connection is missing a server")
+    server = re.sub(r"(?i)^tcp:", "", server.strip())
     host, _, port = server.partition(",")
     user = parts.get("user id") or parts.get("uid")
     password = parts.get("password") or parts.get("pwd")

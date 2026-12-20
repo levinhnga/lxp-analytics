@@ -1,0 +1,216 @@
+name: simzy-analytics
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: simzy
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: simzy_data
+      ANALYTICS_DB_PASSWORD: ${ANALYTICS_DB_PASSWORD}
+      METABASE_APP_PASSWORD: ${METABASE_APP_PASSWORD}
+      METABASE_READER_PASSWORD: ${METABASE_READER_PASSWORD}
+      AIRBYTE_DB_PASSWORD: ${AIRBYTE_DB_PASSWORD}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - ${LXP_ANALYTICS_DATA}/docker/postgres:/var/lib/postgresql/data
+      - ./scripts/docker/postgres-init.sh:/docker-entrypoint-initdb.d/00-init.sh:ro
+      - ./sql/01-platform.sql:/sql/01-platform.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U simzy -d simzy_data"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    command: ["valkey-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - ${HOME}/.ollama:/root/.ollama
+
+  analytics:
+    build: .
+    command: ["python", "-m", "api.analytics"]
+    env_file:
+      - ${LXP_ANALYTICS_DATA}/secrets.env
+    environment:
+      BIND_HOST: 0.0.0.0
+      POSTGRES_DSN: postgresql://simzy_app:${ANALYTICS_DB_PASSWORD}@postgres:5432/simzy_data
+      VALKEY_URL: redis://valkey:6379/0
+      PARQUET_DIR: /data/parquet
+      MODELS_DIR: /data/models
+      SIMZY_SECRETS_FILE: /run/secrets/secrets.env
+    ports:
+      - "127.0.0.1:8091:8091"
+    volumes:
+      - ${LXP_ANALYTICS_DATA}/secrets.env:/run/secrets/secrets.env:ro
+      - ${LXP_ANALYTICS_DATA}/parquet:/data/parquet
+      - ${LXP_ANALYTICS_DATA}/models:/data/models
+    depends_on:
+      postgres:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  ai:
+    build: .
+    command: ["python", "-m", "api.ai"]
+    env_file:
+      - ${LXP_ANALYTICS_DATA}/secrets.env
+    environment:
+      BIND_HOST: 0.0.0.0
+      POSTGRES_DSN: postgresql://simzy_app:${ANALYTICS_DB_PASSWORD}@postgres:5432/simzy_data
+      OLLAMA_BASE_URL: http://ollama:11434
+      PARQUET_DIR: /data/parquet
+      MODELS_DIR: /data/models
+      SIMZY_SECRETS_FILE: /run/secrets/secrets.env
+    ports:
+      - "127.0.0.1:8092:8092"
+    volumes:
+      - ${LXP_ANALYTICS_DATA}/secrets.env:/run/secrets/secrets.env:ro
+      - ${LXP_ANALYTICS_DATA}/models:/data/models
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ollama:
+        condition: service_started
+
+  worker:
+    build: .
+    command: ["python", "-m", "worker", "serve"]
+    env_file:
+      - ${LXP_ANALYTICS_DATA}/secrets.env
+      - ${LXP_ANALYTICS_DATA}/airbyte.env
+    environment:
+      BIND_HOST: 0.0.0.0
+      POSTGRES_DSN: postgresql://simzy_app:${ANALYTICS_DB_PASSWORD}@postgres:5432/simzy_data
+      VALKEY_URL: redis://valkey:6379/0
+      ANALYTICS_URL: http://analytics:8091
+      AIRBYTE_URL: http://host.docker.internal:8000
+      PARQUET_DIR: /data/parquet
+      MODELS_DIR: /data/models
+      SIMZY_SECRETS_FILE: /run/secrets/secrets.env
+    ports:
+      - "127.0.0.1:8093:8093"
+    volumes:
+      - ${LXP_ANALYTICS_DATA}/secrets.env:/run/secrets/secrets.env:ro
+      - ${LXP_ANALYTICS_DATA}/parquet:/data/parquet
+      - ${LXP_ANALYTICS_DATA}/models:/data/models
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+      analytics:
+        condition: service_started
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  metabase:
+    image: metabase/metabase:v0.52.8
+    environment:
+      MB_DB_TYPE: postgres
+      MB_DB_HOST: postgres
+      MB_DB_PORT: 5432
+      MB_DB_DBNAME: metabase_meta
+      MB_DB_USER: metabase_app
+      MB_DB_PASS: ${METABASE_APP_PASSWORD}
+      MB_JETTY_HOST: 0.0.0.0
+      MB_JETTY_PORT: 3000
+      MB_SITE_NAME: Simzy
+      MB_ANONYMOUS_TRACKING_ENABLED: "false"
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./observability/prometheus.docker.yml:/etc/prometheus/prometheus.yml:ro
+      - ${LXP_ANALYTICS_DATA}/docker/prometheus:/prometheus
+
+  loki:
+    image: grafana/loki:3.4.2
+    command: ["-config.file=/etc/loki/loki.yml"]
+    ports:
+      - "127.0.0.1:3100:3100"
+    volumes:
+      - ./observability/loki.docker.yml:/etc/loki/loki.yml:ro
+      - ${LXP_ANALYTICS_DATA}/docker/loki:/loki
+
+  grafana:
+    image: grafana/grafana:11.5.2
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    ports:
+      - "127.0.0.1:3001:3000"
+    volumes:
+      - ${LXP_ANALYTICS_DATA}/docker/grafana:/var/lib/grafana
+      - ./observability/grafana/provisioning/datasources/prometheus.docker.yml:/etc/grafana/provisioning/datasources/prometheus.yml:ro
+      - ./observability/grafana/provisioning/dashboards/dashboards.docker.yml:/etc/grafana/provisioning/dashboards/dashboards.yml:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+      - loki
+
+  airflow:
+    build:
+      context: .
+      dockerfile: airflow/Dockerfile
+    env_file:
+      - ${LXP_ANALYTICS_DATA}/secrets.env
+      - ${LXP_ANALYTICS_DATA}/airbyte.env
+    environment:
+      AIRFLOW__CORE__EXECUTOR: SequentialExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://simzy:${POSTGRES_PASSWORD}@postgres:5432/airflow
+      AIRFLOW__WEBSERVER__WEB_SERVER_HOST: 0.0.0.0
+      POSTGRES_DSN: postgresql://simzy_app:${ANALYTICS_DB_PASSWORD}@postgres:5432/simzy_data
+      VALKEY_URL: redis://valkey:6379/0
+      ANALYTICS_URL: http://analytics:8091
+      AIRBYTE_URL: http://host.docker.internal:8000
+      PARQUET_DIR: /data/parquet
+      MODELS_DIR: /data/models
+      SIMZY_SECRETS_FILE: /run/secrets/secrets.env
+      BIND_HOST: 0.0.0.0
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ${LXP_ANALYTICS_DATA}/secrets.env:/run/secrets/secrets.env:ro
+      - ${LXP_ANALYTICS_DATA}/parquet:/data/parquet
+      - ${LXP_ANALYTICS_DATA}/models:/data/models
+    depends_on:
+      postgres:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    command: >
+      bash -c "(airflow db migrate || airflow db init || true) &&
+      airflow db migrate &&
+      airflow webserver --port 8080 &
+      airflow scheduler"

@@ -1,5 +1,10 @@
 README.md
 pyproject.toml
+airbyte/__init__.py
+airbyte/__main__.py
+airbyte/client.py
+airbyte/streams.py
+airbyte/sync.py
 api/__init__.py
 api/ai/__init__.py
 api/ai/__main__.py
@@ -55,6 +60,7 @@ pipeline/extract.py
 pipeline/extracted.py
 pipeline/isolation.py
 pipeline/land.py
+pipeline/landing.py
 pipeline/load.py
 pipeline/parquet_store.py
 pipeline/queries.py

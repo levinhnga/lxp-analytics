@@ -1,8 +1,7 @@
 from tests.conftest import ROOT
 
 
-def test_host_stop_script_uses_the_local_data_directory():
-    script = (ROOT / "scripts" / "host" / "down.sh").read_text()
+def test_docker_stop_script_stops_compose():
+    script = (ROOT / "scripts" / "docker" / "down.sh").read_text()
+    assert "docker compose" in script
     assert ".lxp-analytics" in script
-    assert "airflow-scheduler.pid" in script
-    assert "docker" not in script.lower()

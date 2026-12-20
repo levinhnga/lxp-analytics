@@ -10,6 +10,15 @@ def test_sqlserver_connection_is_parsed():
     assert parsed["port"] == 1433
 
 
+def test_sqlserver_connection_accepts_tcp_server_prefix():
+    parsed = parse_sqlserver(
+        "Server=tcp:simzyserver.database.windows.net,1433;"
+        "Initial Catalog=LXP;User ID=simzy;Password=secret"
+    )
+    assert parsed["server"] == "simzyserver.database.windows.net"
+    assert parsed["port"] == 1433
+
+
 def test_sqlserver_connection_requires_a_server():
     with pytest.raises(ValueError, match="server"):
         parse_sqlserver("Database=LXP;User ID=reader;Password=secret")

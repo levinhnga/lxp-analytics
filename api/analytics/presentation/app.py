@@ -135,4 +135,4 @@ def main() -> None:
         lambda: ping_postgres(settings.postgres_dsn),
         PostgresWebhookStore(settings.postgres_dsn),
     )
-    uvicorn.run(app, host="127.0.0.1", port=8091)
+    uvicorn.run(app, host=settings.bind_host, port=8091)

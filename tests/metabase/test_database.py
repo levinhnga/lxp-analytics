@@ -3,6 +3,7 @@ from metabase.database import DATABASE_NAME, ensure_database, tenant_views
 
 class Settings:
     metabase_db_host = "127.0.0.1"
+    metabase_db_port = 5433
     metabase_reader_password = "reader"
 
 

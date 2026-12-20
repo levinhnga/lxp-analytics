@@ -11,7 +11,7 @@ def notify_refresh(settings, tenants: list[str]) -> None:
     if not settings.internal_token or not tenants:
         return
     try:
-        ApiClient("http://127.0.0.1:8091").post(
+        ApiClient(settings.analytics_url).post(
             "/internal/webhooks/fanout",
             json={"event": "dataset.refreshed", "dataset": "all", "tenants": tenants},
             headers={"X-Internal-Token": settings.internal_token},

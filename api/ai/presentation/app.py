@@ -96,4 +96,4 @@ def main() -> None:
         predictor,
         searcher,
     )
-    uvicorn.run(app, host="127.0.0.1", port=8092)
+    uvicorn.run(app, host=settings.bind_host, port=8092)

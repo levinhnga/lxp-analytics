@@ -18,8 +18,8 @@ PROVIDER_ENV_KEYS = (
 def require_local_ollama(url: str) -> str:
     parsed = urlparse(url)
     host = (parsed.hostname or "").lower()
-    if parsed.scheme != "http" or host not in {"127.0.0.1", "localhost"}:
-        raise ValueError("The AI service only calls Ollama on localhost.")
+    if parsed.scheme != "http" or host not in {"127.0.0.1", "localhost", "host.docker.internal", "ollama"}:
+        raise ValueError("The AI service only calls Ollama on this machine.")
     if parsed.username or parsed.password or parsed.query:
         raise ValueError("The Ollama URL cannot carry credentials.")
     port = parsed.port or 11434

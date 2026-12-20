@@ -1,17 +1,11 @@
 from __future__ import annotations
 
-from pipeline.crawl import crawl
-from shared.metrics import LOADS
-from worker.notify import notify_refresh
+from airbyte.sync import sync_warehouse
 
 
 def run_batch(settings) -> list[str]:
     _require_connections(settings)
-    tenants = crawl(settings)
-    LOADS.labels("batch").inc()
-    notify_refresh(settings, tenants)
-    write_tenant_insights(settings)
-    return tenants
+    return sync_warehouse(settings)
 
 
 def write_tenant_insights(settings) -> None:

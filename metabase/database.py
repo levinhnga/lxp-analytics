@@ -33,7 +33,7 @@ def _database_payload(settings) -> dict:
         "name": DATABASE_NAME,
         "details": {
             "host": settings.metabase_db_host,
-            "port": 5433,
+            "port": getattr(settings, "metabase_db_port", 5433),
             "dbname": "simzy_data",
             "user": "metabase_reader",
             "password": settings.metabase_reader_password,

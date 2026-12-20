@@ -28,7 +28,7 @@ dependencies = [
 dev = ["pytest>=8"]
 
 [tool.setuptools.packages.find]
-include = ["api*", "worker*", "pipeline*", "training*", "metabase*", "shared*"]
+include = ["api*", "worker*", "pipeline*", "training*", "metabase*", "shared*", "airbyte*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

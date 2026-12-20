@@ -22,7 +22,7 @@ def handle_job(settings, job: dict) -> None:
 def serve(settings) -> None:
     from prometheus_client import start_http_server
 
-    start_http_server(8093, addr="127.0.0.1")
+    start_http_server(8093, addr=settings.bind_host)
     queue = ValkeyQueue(settings.valkey_url)
     while True:
         try:
