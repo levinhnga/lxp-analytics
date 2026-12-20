@@ -2,35 +2,11 @@ from __future__ import annotations
 
 import re
 
+from shared.sqlserver import parse_sqlserver
+
 KEY_NAME = re.compile(r"^[a-z_]+$")
 DEFAULT_PAGE_SIZE = 5000
 MAX_PAGE_SIZE = 20000
-
-
-def parse_sqlserver(connection: str) -> dict[str, str | int]:
-    parts: dict[str, str] = {}
-    for segment in connection.split(";"):
-        if "=" not in segment:
-            continue
-        key, value = segment.split("=", 1)
-        parts[key.strip().lower()] = value.strip()
-    server = parts.get("server") or parts.get("data source")
-    if not server:
-        raise ValueError("LXP SQL connection is missing a server")
-    server = re.sub(r"(?i)^tcp:", "", server.strip())
-    host, _, port = server.partition(",")
-    user = parts.get("user id") or parts.get("uid")
-    password = parts.get("password") or parts.get("pwd")
-    database = parts.get("database") or parts.get("initial catalog")
-    if not user or not password or not database:
-        raise ValueError("LXP SQL connection is missing a login or database")
-    return {
-        "server": host,
-        "port": int(port or 1433),
-        "user": user,
-        "password": password,
-        "database": database,
-    }
 
 
 def connect_lxp(connection: str):

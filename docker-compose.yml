@@ -65,9 +65,9 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
-  ai:
+  intelligent:
     build: .
-    command: ["python", "-m", "api.ai"]
+    command: ["python", "-m", "api.intelligent"]
     env_file:
       - ${LXP_ANALYTICS_DATA}/secrets.env
     environment:
@@ -87,6 +87,27 @@ services:
         condition: service_healthy
       ollama:
         condition: service_started
+
+  gateway:
+    build: .
+    command: ["python", "-m", "api.gateway"]
+    environment:
+      BIND_HOST: 0.0.0.0
+      LXP_JWT_KEY: ${LXP_JWT_KEY:-}
+      LXP_JWT_ISSUER: ${LXP_JWT_ISSUER:-}
+      LXP_GATEWAY_SQL_CONNECTION: ${LXP_GATEWAY_SQL_CONNECTION:-}
+      LXP_IDENTITY_TABLES: ${LXP_IDENTITY_TABLES:-aspnet}
+      ANALYTICS_URL: http://analytics:8091
+      INTELLIGENT_URL: http://intelligent:8092
+      ANALYTICS_API_KEYS: ${ANALYTICS_API_KEYS}
+      GATEWAY_ALLOWED_ORIGINS: ${GATEWAY_ALLOWED_ORIGINS:-}
+    ports:
+      - "127.0.0.1:8094:8094"
+    depends_on:
+      - analytics
+      - intelligent
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 
   worker:
     build: .

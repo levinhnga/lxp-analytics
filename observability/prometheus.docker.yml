@@ -5,9 +5,9 @@ scrape_configs:
   - job_name: analytics
     static_configs:
       - targets: ["analytics:8091"]
-  - job_name: ai
+  - job_name: intelligent
     static_configs:
-      - targets: ["ai:8092"]
+      - targets: ["intelligent:8092"]
   - job_name: worker
     static_configs:
       - targets: ["worker:8093"]

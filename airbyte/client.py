@@ -6,7 +6,7 @@ import time
 import httpx
 
 from airbyte.streams import STREAMS, assert_streams_are_safe
-from pipeline.sqlserver import parse_sqlserver
+from shared.sqlserver import parse_sqlserver
 
 
 class AirbyteClient:

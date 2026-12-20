@@ -12,6 +12,15 @@ if [ ! -f "$SECRETS" ]; then
   exit 1
 fi
 
+(
+  # shellcheck disable=SC1090
+  . "$SECRETS"
+  if [ -z "${LXP_JWT_KEY:-}" ] || [ -z "${LXP_JWT_ISSUER:-}" ] || [ -z "${LXP_GATEWAY_SQL_CONNECTION:-}" ]; then
+    echo "Set LXP_JWT_KEY, LXP_JWT_ISSUER and LXP_GATEWAY_SQL_CONNECTION in $SECRETS." >&2
+    exit 1
+  fi
+)
+
 start_docker() {
   if docker info >/dev/null 2>&1; then
     return 0
@@ -74,7 +83,14 @@ mkdir -p "$BUILD"
 rsync -a --exclude '._*' --exclude '.venv' --exclude '.runtime' --exclude '__pycache__' "$ROOT/" "$BUILD/"
 
 cd "$BUILD"
-docker compose --env-file "$SECRETS" up -d --build postgres valkey ollama analytics ai metabase prometheus loki grafana
+project=$(docker compose --env-file "$SECRETS" config --format json | python3 -c 'import json, sys; print(json.load(sys.stdin)["name"])')
+legacy_containers=$(docker ps -q --filter "label=com.docker.compose.project=$project" \
+  --filter "label=com.docker.compose.service=ai" --filter "label=com.docker.compose.oneoff=False")
+for container in $legacy_containers; do
+  echo "Stopping legacy ai service container $container"
+  docker stop "$container"
+done
+docker compose --env-file "$SECRETS" up -d --build postgres valkey ollama analytics intelligent gateway metabase prometheus loki grafana
 
 n=0
 while [ "$n" -lt 40 ]; do
@@ -162,7 +178,8 @@ docker compose --env-file "$SECRETS" up -d --build worker airflow
 
 echo "PostgreSQL 127.0.0.1:5433"
 echo "Analytics http://127.0.0.1:8091"
-echo "AI http://127.0.0.1:8092"
+echo "Intelligent http://127.0.0.1:8092"
+echo "Analytics Gateway http://127.0.0.1:8094"
 echo "Metabase http://127.0.0.1:3000"
 echo "Grafana http://127.0.0.1:3001"
 echo "Airflow http://127.0.0.1:8080"

@@ -1,9 +1,10 @@
 # Simzy data platform
 
-Two local FastAPI services share one PostgreSQL database on this machine. Commerce stays in LXP. The new processes do not call a paid API and do not need a cloud account.
+Local FastAPI services share one PostgreSQL database on this machine. Commerce stays in LXP. The new processes do not call a paid API and do not need a cloud account.
 
+- Analytics Gateway, port 8094: validates LXP login tokens, checks user access in LXP SQL Server, and routes requests to Analytics or Intelligent.
 - Analytics service, port 8091: datasets, CSV export, prompt usage, campaign deliveries, and webhooks.
-- AI service, port 8092: operator questions through PydanticAI and Ollama at `http://ollama:11434`, model `qwen2.5:3b`. It also serves `/v1/predict` and `/v1/documents/search`.
+- Intelligent service, port 8092: operator questions through PydanticAI and Ollama at `http://ollama:11434`, model `qwen2.5:3b`. It also serves `/v1/predict` and `/v1/documents/search`.
 - Airbyte copies the allowed LXP columns into schema `landing`. The warehouse job then builds `raw`, `mart`, and the KPI views.
 - Valkey is the job queue. Prometheus and Grafana OSS scrape the services. Loki collects container logs. Metabase Open Source reads tenant views.
 - `scripts/docker/up.sh` starts the platform in Docker and installs local Airbyte. PostgreSQL data lives in `~/.lxp-analytics/docker`. Stop the Compose services with `bash scripts/docker/down.sh`.
@@ -12,7 +13,7 @@ Card numbers, tokens, OTPs, chat bodies, CV bodies, prompt text, and submission 
 
 ## Layout
 
-- `api/analytics` and `api/ai`: HTTP services, each with presentation, application, domain, and infrastructure.
+- `api/analytics`, `api/intelligent`, and `api/gateway`: HTTP services, each with presentation, application, domain, and infrastructure. The gateway's `bootstrap.py` wires its implementations to application ports.
 - `worker/`: batch and queue process.
 - `pipeline/`: extract, transform, and load from LXP into PostgreSQL.
 - `training/`, `metabase/`, `shared/`: model training, dashboard setup, and settings or HTTP helpers used by more than one process.
@@ -25,7 +26,15 @@ Card numbers, tokens, OTPs, chat bodies, CV bodies, prompt text, and submission 
 bash scripts/host/bootstrap_host.sh
 ```
 
-That creates `~/.lxp-analytics/secrets.env` with mode 600. Set `LXP_SQL_CONNECTION` there to the read-only SQL Server login. Docker Desktop must be running.
+That creates `~/.lxp-analytics/secrets.env` with mode 600. Set `LXP_SQL_CONNECTION` there to the read-only SQL Server login. Quote its value because the startup script reads the file as shell syntax. Docker Desktop must be running.
+
+In the private file set `LXP_JWT_ISSUER` and `LXP_JWT_KEY` to the issuer and signing key used by the LXP API that authenticates the backoffice. Treat the key as highly sensitive: it can also sign tokens. Set `LXP_GATEWAY_SQL_CONNECTION` to a dedicated SQL Server login with only SELECT on `dbo.AspNetUsers`, `dbo.AspNetUserRoles`, and `dbo.AspNetRoles`; quote connection strings for shell syntax. The gateway requires encrypted SQL connections with certificate and hostname validation. If using a database with `AppUsers`, `AppUserRoles`, and `AppRoles` instead, set `LXP_IDENTITY_TABLES=app` and grant SELECT on those tables. Set `GATEWAY_ALLOWED_ORIGINS` to a comma-separated list of trusted backoffice origins when they differ from localhost:4200. Never use `*`.
+
+```sh
+LXP_JWT_ISSUER='<LXP token issuer>'
+LXP_JWT_KEY='<LXP token signing key>'
+LXP_GATEWAY_SQL_CONNECTION='<read-only SQL Server connection string>'
+```
 
 ```sh
 cd lxp-analytics
@@ -34,9 +43,11 @@ bash scripts/docker/up.sh
 
 Airflow listens on `http://127.0.0.1:8080` and runs `python -m airbyte sync` every day at 02:00 Europe/Paris. The DAG is `lxp_warehouse_batch`. Airbyte writes the allowed LXP columns into schema `landing`. The sync then builds the warehouse tables, refreshes the KPI views, and writes Parquet. The sync needs `LXP_SQL_CONNECTION` before it can copy data. Airbyte listens on `http://127.0.0.1:8000`.
 
-The analytics and AI processes listen on 127.0.0.1. Copy the master-tenant API key from the secret file into the backoffice `analyticsApiKey` setting. The country report, prompt usage report, and marketing dashboard call the analytics service when that key is set, and use LXP when it is not. Backoffice `Ask analytics` calls `/v1/ask`.
+The backoffice uses `analyticsGatewayUrl` for country reports, prompt usage, campaign deliveries, and `Ask analytics`. Configure it to the gateway's HTTPS address in deployed environments; an empty URL retains the existing LXP report fallback. The gateway validates each bearer token locally and queries the LXP database for an active `SUPER_ADMIN`, `ADMIN`, or `MANAGER` account with a nonempty tenant; it rejects a different selected tenant. Configure an `ANALYTICS_API_KEYS` entry for each permitted tenant in the private secret file. Keys stay server-side; do not put them in the Angular environment. Users without an assigned tenant are denied.
 
-Ollama runs in Docker and keeps the model files in `~/.ollama`. The start script pulls `qwen2.5:3b` if it is missing. The AI service refuses any model endpoint that is not local.
+Compose exposes the gateway and internal services only on localhost. For remote use, publish the gateway behind HTTPS and keep Analytics and Intelligent private; configure LXP and the gateway on trusted networks. No gateway-specific LXP API endpoint is required. Outside Compose, set `INTELLIGENT_URL` to the Intelligent service address; the legacy `AI_URL` is used only when `INTELLIGENT_URL` is unset.
+
+Ollama runs in Docker and keeps the model files in `~/.ollama`. The start script pulls `qwen2.5:3b` if it is missing. The Intelligent service refuses any model endpoint that is not local.
 
 Metabase runs in Docker at `http://127.0.0.1:3000`. The start script creates the admin login and points Metabase at host `postgres`. Its login can read only the views in schema `metabase`. Open Grafana at `http://127.0.0.1:3001` for service health, request charts, and live logs. Stop the Compose services with `bash scripts/docker/down.sh`.
 

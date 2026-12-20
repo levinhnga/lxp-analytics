@@ -178,11 +178,15 @@ scrape_configs:
         labels:
           job: analytics
           __path__: $DATA_ROOT/logs/analytics.log
-  - job_name: ai
+  - job_name: intelligent
     static_configs:
       - targets: [localhost]
         labels:
-          job: ai
+          job: intelligent
+          __path__: $DATA_ROOT/logs/intelligent.log
+      - targets: [localhost]
+        labels:
+          job: intelligent
           __path__: $DATA_ROOT/logs/ai.log
   - job_name: worker
     static_configs:

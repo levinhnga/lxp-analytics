@@ -31,9 +31,9 @@
     {
       "id": 2,
       "type": "stat",
-      "title": "AI",
+      "title": "Intelligent",
       "datasource": {"type": "prometheus", "uid": "prometheus"},
-      "targets": [{"expr": "up{job=\"ai\"}", "refId": "A"}],
+      "targets": [{"expr": "up{job=~\"intelligent|ai\"}", "refId": "A"}],
       "fieldConfig": {
         "defaults": {
           "mappings": [
@@ -148,9 +148,9 @@
     {
       "id": 11,
       "type": "logs",
-      "title": "AI logs",
+      "title": "Intelligent logs",
       "datasource": {"type": "loki", "uid": "loki"},
-      "targets": [{"expr": "{job=\"ai\"}", "refId": "A"}],
+      "targets": [{"expr": "{job=~\"intelligent|ai\"}", "refId": "A"}],
       "options": {"showTime": true, "wrapLogMessage": true, "sortOrder": "Descending", "enableLogDetails": true},
       "gridPos": {"h": 10, "w": 12, "x": 12, "y": 20}
     },
