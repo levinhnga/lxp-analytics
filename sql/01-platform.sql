@@ -170,16 +170,16 @@ CREATE TABLE staging.subscriptions (LIKE raw.subscriptions INCLUDING ALL);
 CREATE TABLE staging.marketing_delivery (LIKE raw.marketing_delivery INCLUDING ALL);
 CREATE TABLE staging.ai_usage (LIKE raw.ai_usage INCLUDING ALL);
 
-CREATE TABLE mart.tenants (LIKE raw.tenants INCLUDING ALL);
-CREATE TABLE mart.users (LIKE raw.users INCLUDING ALL);
-CREATE TABLE mart.courses (LIKE raw.courses INCLUDING ALL);
-CREATE TABLE mart.activities (LIKE raw.activities INCLUDING ALL);
-CREATE TABLE mart.enrollments (LIKE raw.enrollments INCLUDING ALL);
-CREATE TABLE mart.completions (LIKE raw.completions INCLUDING ALL);
-CREATE TABLE mart.learning_activity (LIKE raw.learning_activity INCLUDING ALL);
-CREATE TABLE mart.subscriptions (LIKE raw.subscriptions INCLUDING ALL);
-CREATE TABLE mart.marketing_delivery (LIKE raw.marketing_delivery INCLUDING ALL);
-CREATE TABLE mart.ai_usage (LIKE raw.ai_usage INCLUDING ALL);
+CREATE VIEW mart.tenants AS SELECT * FROM raw.tenants;
+CREATE VIEW mart.users AS SELECT * FROM raw.users;
+CREATE VIEW mart.courses AS SELECT * FROM raw.courses;
+CREATE VIEW mart.activities AS SELECT * FROM raw.activities;
+CREATE VIEW mart.enrollments AS SELECT * FROM raw.enrollments;
+CREATE VIEW mart.completions AS SELECT * FROM raw.completions;
+CREATE VIEW mart.learning_activity AS SELECT * FROM raw.learning_activity;
+CREATE VIEW mart.subscriptions AS SELECT * FROM raw.subscriptions;
+CREATE VIEW mart.marketing_delivery AS SELECT * FROM raw.marketing_delivery;
+CREATE VIEW mart.ai_usage AS SELECT * FROM raw.ai_usage;
 
 CREATE INDEX users_tenant_idx ON raw.users (tenant_id);
 CREATE INDEX learning_activity_tenant_idx ON raw.learning_activity (tenant_id, occurred_at);
@@ -308,27 +308,8 @@ RETURNS void
 LANGUAGE plpgsql
 AS $body$
 BEGIN
-    TRUNCATE
-        mart.tenants,
-        mart.users,
-        mart.courses,
-        mart.activities,
-        mart.enrollments,
-        mart.completions,
-        mart.learning_activity,
-        mart.subscriptions,
-        mart.marketing_delivery,
-        mart.ai_usage;
-    INSERT INTO mart.tenants SELECT * FROM raw.tenants;
-    INSERT INTO mart.users SELECT * FROM raw.users;
-    INSERT INTO mart.courses SELECT * FROM raw.courses;
-    INSERT INTO mart.activities SELECT * FROM raw.activities;
-    INSERT INTO mart.enrollments SELECT * FROM raw.enrollments;
-    INSERT INTO mart.completions SELECT * FROM raw.completions;
-    INSERT INTO mart.learning_activity SELECT * FROM raw.learning_activity;
-    INSERT INTO mart.subscriptions SELECT * FROM raw.subscriptions;
-    INSERT INTO mart.marketing_delivery SELECT * FROM raw.marketing_delivery;
-    INSERT INTO mart.ai_usage SELECT * FROM raw.ai_usage;
+    -- Retained for workers deployed before mart tables became views.
+    NULL;
 END;
 $body$;
 

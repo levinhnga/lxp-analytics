@@ -36,6 +36,7 @@ class Settings:
     airbyte_url: str
     secrets_file: Path
     extract_page_size: int = 5000
+    lxp_identity_tables: str = "aspnet"
 
     @classmethod
     def load(cls, environ: dict[str, str] | None = None, secrets_text: str | None = None) -> Settings:
@@ -79,6 +80,7 @@ class Settings:
             airbyte_url=merged.get("AIRBYTE_URL", "http://127.0.0.1:8000"),
             secrets_file=secrets_path,
             extract_page_size=_page_size(merged.get("EXTRACT_PAGE_SIZE", "5000")),
+            lxp_identity_tables=merged.get("LXP_IDENTITY_TABLES", "aspnet"),
         )
 
     @classmethod

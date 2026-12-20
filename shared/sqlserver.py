@@ -1,6 +1,13 @@
 import re
 
 
+def identity_users_table(identity_tables: str) -> str:
+    tables = {"aspnet": "AspNetUsers", "app": "AppUsers"}
+    if identity_tables not in tables:
+        raise ValueError("LXP_IDENTITY_TABLES must be aspnet or app")
+    return tables[identity_tables]
+
+
 def parse_sqlserver(connection: str) -> dict[str, str | int]:
     parts: dict[str, str] = {}
     for segment in connection.split(";"):

@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import logging
 import subprocess
 import time
 
 import httpx
 
-from airbyte.streams import STREAMS, assert_streams_are_safe
+from airbyte.streams import assert_streams_are_safe, source_streams
 from shared.sqlserver import parse_sqlserver
+
+logger = logging.getLogger("simzy.airbyte")
 
 
 class AirbyteClient:
@@ -78,29 +81,55 @@ def connect(settings) -> AirbyteClient:
 
 
 def ensure_connection(settings) -> str:
-    assert_streams_are_safe()
+    streams = source_streams(settings.lxp_identity_tables)
+    assert_streams_are_safe(streams)
     if not settings.lxp_sql_connection:
         raise RuntimeError("LXP_SQL_CONNECTION is not set")
     client = connect(settings)
     workspace_id = _workspace_id(client)
     source_id = _ensure_source(client, workspace_id, settings)
     destination_id = _ensure_destination(client, workspace_id, settings)
-    return _ensure_connection(client, source_id, destination_id)
+    connection_id = _ensure_connection(client, source_id, destination_id, streams)
+    _validate_connection(client.get(f"/api/public/v1/connections/{connection_id}"), streams)
+    return connection_id
 
 
-def run_sync(settings, connection_id: str) -> None:
+def run_sync(settings, connection_id: str, job_id: int | None = None) -> None:
     client = connect(settings)
-    job = client.post("/api/public/v1/jobs", {"connectionId": connection_id, "jobType": "sync"})
-    job_id = job.get("jobId") or job.get("id")
+    resumed = job_id is not None
     if job_id is None:
-        raise RuntimeError("Airbyte did not start a sync job")
+        job = client.post("/api/public/v1/jobs", {"connectionId": connection_id, "jobType": "sync"})
+        job_id = job.get("jobId") or job.get("id")
+        if job_id is None:
+            raise RuntimeError("Airbyte did not start a sync job")
+    incomplete_polls = 0
     for _ in range(180):
-        current = client.get(f"/api/public/v1/jobs/{job_id}")
+        try:
+            current = client.get(f"/api/public/v1/jobs/{job_id}")
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code not in {502, 503, 504}:
+                raise
+            logger.warning("Airbyte job status temporarily unavailable (HTTP %s)", exc.response.status_code)
+            time.sleep(10)
+            continue
+        except httpx.TransportError as exc:
+            logger.warning("Airbyte job status temporarily unavailable (%s)", type(exc).__name__)
+            time.sleep(10)
+            continue
+        if resumed and (current.get("connectionId") != connection_id or current.get("jobType") != "sync"):
+            raise RuntimeError("Airbyte job does not belong to the configured connection")
         status = str(current.get("status", "")).lower()
         if status in {"succeeded", "success", "completed"}:
             return
-        if status in {"failed", "cancelled", "canceled", "incomplete"}:
+        if status in {"failed", "cancelled", "canceled"}:
             raise RuntimeError(f"Airbyte sync {status}")
+        if status == "incomplete":
+            incomplete_polls += 1
+            if incomplete_polls >= 6:
+                raise RuntimeError("Airbyte sync incomplete")
+            logger.warning("Airbyte reported an incomplete sync; waiting for possible retry")
+        else:
+            incomplete_polls = 0
         time.sleep(10)
     raise RuntimeError("Airbyte sync timed out")
 
@@ -165,7 +194,7 @@ def _ensure_destination(client: AirbyteClient, workspace_id: str, settings) -> s
     return created.get("destinationId") or created["id"]
 
 
-def _ensure_connection(client: AirbyteClient, source_id: str, destination_id: str) -> str:
+def _ensure_connection(client: AirbyteClient, source_id: str, destination_id: str, streams: tuple[dict, ...]) -> str:
     payload = client.get("/api/public/v1/connections")
     for row in payload.get("data") or []:
         if row.get("sourceId") == source_id and row.get("destinationId") == destination_id:
@@ -186,12 +215,34 @@ def _ensure_connection(client: AirbyteClient, source_id: str, destination_id: st
                         "primaryKey": [[key] for key in stream["primary_key"]],
                         "selectedFields": [{"fieldPath": [column]} for column in stream["columns"]],
                     }
-                    for stream in STREAMS
+                    for stream in streams
                 ]
             },
         },
     )
     return created.get("connectionId") or created["id"]
+
+
+def _validate_connection(connection: dict, streams: tuple[dict, ...]) -> None:
+    expected = {stream["name"]: set(stream["columns"]) for stream in streams}
+    configured = (connection.get("configurations") or {}).get("streams")
+    if not isinstance(configured, list) or len(configured) != len(expected):
+        raise RuntimeError("Airbyte connection does not contain exactly the approved streams")
+    seen = set()
+    for stream in configured:
+        name = stream.get("name")
+        fields = stream.get("selectedFields")
+        if name not in expected or name in seen or stream.get("syncMode") != "full_refresh_overwrite":
+            raise RuntimeError("Airbyte connection has unexpected streams or sync modes")
+        if not isinstance(fields, list) or any(
+            not isinstance(field, dict) or not isinstance(field.get("fieldPath"), list) or len(field["fieldPath"]) != 1
+            for field in fields
+        ):
+            raise RuntimeError(f"Airbyte field selection is not explicit for {name}")
+        selected = [field["fieldPath"][0] for field in fields]
+        if len(selected) != len(expected[name]) or set(selected) != expected[name]:
+            raise RuntimeError(f"Airbyte field selection does not match approved columns for {name}")
+        seen.add(name)
 
 
 def _find_named(client: AirbyteClient, path: str, workspace_id: str, name: str) -> str | None:

@@ -1,4 +1,35 @@
-from pipeline.landing import _source_rows
+import pytest
+
+from airbyte.streams import source_streams
+from pipeline.landing import _read_landing, _source_rows
+
+
+@pytest.mark.parametrize(("identity_tables", "name"), [("aspnet", "AspNetUsers"), ("app", "AppUsers")])
+def test_landing_reads_selected_identity_table(identity_tables, name):
+    class Cursor:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def execute(self, query):
+            queries.append(query)
+
+        def fetchall(self):
+            return []
+
+    class Connection:
+        def execute(self, query):
+            return [(stream["name"],) for stream in source_streams(identity_tables)]
+
+        def cursor(self, **kwargs):
+            return Cursor()
+
+    queries = []
+    tables = _read_landing(Connection(), identity_tables)
+    assert "AppUsers" in tables
+    assert f'SELECT * FROM landing."{name}"' in queries
 
 
 def test_landing_rows_map_safe_user_columns():

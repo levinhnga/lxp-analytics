@@ -5,7 +5,7 @@ Local FastAPI services share one PostgreSQL database on this machine. Commerce s
 - Analytics Gateway, port 8094: validates LXP login tokens, checks user access in LXP SQL Server, and routes requests to Analytics or Intelligent.
 - Analytics service, port 8091: datasets, CSV export, prompt usage, campaign deliveries, and webhooks.
 - Intelligent service, port 8092: operator questions through PydanticAI and Ollama at `http://ollama:11434`, model `qwen2.5:3b`. It also serves `/v1/predict` and `/v1/documents/search`.
-- Airbyte copies the allowed LXP columns into schema `landing`. The warehouse job then builds `raw`, `mart`, and the KPI views.
+- Airbyte copies the allowed LXP columns into schema `landing`. The warehouse job loads `raw` and refreshes the KPI views. Most `mart` objects are views of `raw`; `mart.document_embedding` remains a table.
 - Valkey is the job queue. Prometheus and Grafana OSS scrape the services. Loki collects container logs. Metabase Open Source reads tenant views.
 - `scripts/docker/up.sh` starts the platform in Docker and installs local Airbyte. PostgreSQL data lives in `~/.lxp-analytics/docker`. Stop the Compose services with `bash scripts/docker/down.sh`.
 
@@ -28,7 +28,7 @@ bash scripts/host/bootstrap_host.sh
 
 That creates `~/.lxp-analytics/secrets.env` with mode 600. Set `LXP_SQL_CONNECTION` there to the read-only SQL Server login. Quote its value because the startup script reads the file as shell syntax. Docker Desktop must be running.
 
-In the private file set `LXP_JWT_ISSUER` and `LXP_JWT_KEY` to the issuer and signing key used by the LXP API that authenticates the backoffice. Treat the key as highly sensitive: it can also sign tokens. Set `LXP_GATEWAY_SQL_CONNECTION` to a dedicated SQL Server login with only SELECT on `dbo.AspNetUsers`, `dbo.AspNetUserRoles`, and `dbo.AspNetRoles`; quote connection strings for shell syntax. The gateway requires encrypted SQL connections with certificate and hostname validation. If using a database with `AppUsers`, `AppUserRoles`, and `AppRoles` instead, set `LXP_IDENTITY_TABLES=app` and grant SELECT on those tables. Set `GATEWAY_ALLOWED_ORIGINS` to a comma-separated list of trusted backoffice origins when they differ from localhost:4200. Never use `*`.
+In the private file set `LXP_JWT_ISSUER` and `LXP_JWT_KEY` to the issuer and signing key used by the LXP API that authenticates the backoffice. Treat the key as highly sensitive: it can also sign tokens. Set `LXP_GATEWAY_SQL_CONNECTION` to a dedicated SQL Server login with only SELECT on `dbo.AspNetUsers`, `dbo.AspNetUserRoles`, and `dbo.AspNetRoles`; quote connection strings for shell syntax. The gateway requires encrypted SQL connections with certificate and hostname validation. If using a database with `AppUsers`, `AppUserRoles`, and `AppRoles` instead, set `LXP_IDENTITY_TABLES=app` and grant SELECT on those tables. This setting also selects the users table for ingestion. Set `GATEWAY_ALLOWED_ORIGINS` to a comma-separated list of trusted backoffice origins when they differ from localhost:4200. Never use `*`.
 
 ```sh
 LXP_JWT_ISSUER='<LXP token issuer>'
@@ -41,7 +41,15 @@ cd lxp-analytics
 bash scripts/docker/up.sh
 ```
 
-Airflow listens on `http://127.0.0.1:8080` and runs `python -m airbyte sync` every day at 02:00 Europe/Paris. The DAG is `lxp_warehouse_batch`. Airbyte writes the allowed LXP columns into schema `landing`. The sync then builds the warehouse tables, refreshes the KPI views, and writes Parquet. The sync needs `LXP_SQL_CONNECTION` before it can copy data. Airbyte listens on `http://127.0.0.1:8000`.
+Airflow listens on `http://127.0.0.1:8080` and schedules `python -m airbyte sync` every day at 02:00 Europe/Paris when the `lxp_warehouse_batch` DAG is unpaused. Airbyte writes the allowed LXP columns into schema `landing`. The sync then loads the warehouse, refreshes the KPI views, and writes Parquet. The sync needs `LXP_SQL_CONNECTION` before it can copy data. Airbyte listens on `http://127.0.0.1:8000`.
+
+For an existing Docker warehouse created before `mart` used views, back up the database and apply the one-time migration:
+
+```sh
+docker exec -i simzy-analytics-postgres-1 psql -U simzy -d simzy_data -v ON_ERROR_STOP=1 < sql/02-mart-views.sql
+```
+
+The migration stops if existing `raw` and `mart` data differ or reporting objects have unsupported customizations.
 
 The backoffice uses `analyticsGatewayUrl` for country reports, prompt usage, campaign deliveries, and `Ask analytics`. Configure it to the gateway's HTTPS address in deployed environments; an empty URL retains the existing LXP report fallback. The gateway validates each bearer token locally and queries the LXP database for an active `SUPER_ADMIN`, `ADMIN`, or `MANAGER` account with a nonempty tenant; it rejects a different selected tenant. Configure an `ANALYTICS_API_KEYS` entry for each permitted tenant in the private secret file. Keys stay server-side; do not put them in the Angular environment. Users without an assigned tenant are denied.
 

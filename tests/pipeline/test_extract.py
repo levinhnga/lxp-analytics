@@ -1,4 +1,4 @@
-from pipeline.extract import extract_all
+from pipeline.extract import extract_all, extract_pages
 from pipeline.extracted import Extracted
 
 
@@ -28,3 +28,10 @@ def test_extract_all_returns_an_extracted_batch():
     extracted = extract_all(FakeConnection())
     assert isinstance(extracted, Extracted)
     assert extracted.users == []
+
+
+def test_user_extraction_uses_selected_identity_table(monkeypatch):
+    statements = []
+    monkeypatch.setattr("pipeline.extract.iter_pages", lambda _, sql, *args: statements.append(sql) or [])
+    list(extract_pages(None, "users", identity_tables="aspnet"))
+    assert "FROM AspNetUsers" in statements[0]

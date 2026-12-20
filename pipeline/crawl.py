@@ -36,7 +36,7 @@ def _load(warehouse, lxp, settings, extracted_at) -> list[str]:
         for source in SOURCES:
             after = cursors.get(source.name) if source.incremental else None
             spec = TABLES_BY_NAME[source.table]
-            for page in extract_pages(lxp, source.name, settings.extract_page_size, after):
+            for page in extract_pages(lxp, source.name, settings.extract_page_size, after, settings.lxp_identity_tables):
                 records = transform_source(source.name, page, extracted_at)
                 if records:
                     copy_records(warehouse, spec, records)

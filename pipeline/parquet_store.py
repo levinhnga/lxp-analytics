@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from uuid import UUID
 
 from pipeline.tables import TABLES, TABLES_BY_NAME, TableSpec, assert_safe_records
 
@@ -14,9 +15,10 @@ def write_parquet(directory: Path, frames: dict[str, list[dict]]) -> None:
 
 
 class ParquetSink:
-    def __init__(self, directory: Path, spec: TableSpec):
+    def __init__(self, directory: Path, spec: TableSpec, schema: dict | None = None):
         self.path = directory / f"{spec.name}.parquet"
         self.spec = spec
+        self.schema = schema
         self.writer = None
 
     def write(self, records: list[dict]) -> None:
@@ -25,7 +27,13 @@ class ParquetSink:
         assert_safe_records(records)
         columns = self.spec.columns
         if records:
-            frame = pl.from_dicts(records).select(list(columns))
+            normalized = [
+                {key: str(value) if isinstance(value, UUID) else value for key, value in row.items()}
+                for row in records
+            ]
+            frame = pl.from_dicts(normalized, schema=self.schema, infer_schema_length=None).select(list(columns))
+        elif self.schema is not None:
+            frame = pl.DataFrame(schema=self.schema)
         else:
             frame = pl.DataFrame({column: [] for column in columns})
         table = frame.to_arrow()
@@ -44,11 +52,29 @@ class ParquetSink:
 
 
 def export_raw_parquet(connection, directory: Path, page_size: int) -> None:
+    import polars as pl
     from psycopg.rows import dict_row
 
+    data_types = {
+        "uuid": pl.String,
+        "text": pl.String,
+        "integer": pl.Int64,
+        "bigint": pl.Int64,
+        "boolean": pl.Boolean,
+        "double precision": pl.Float64,
+        "timestamp with time zone": pl.Datetime("us", "UTC"),
+    }
+    columns = connection.execute(
+        "SELECT table_name, column_name, data_type FROM information_schema.columns WHERE table_schema = 'raw'"
+    ).fetchall()
+    column_types = {(table, column): data_type for table, column, data_type in columns}
     directory.mkdir(parents=True, exist_ok=True)
     for spec in TABLES:
-        sink = ParquetSink(directory, spec)
+        schema = {
+            column: data_types[column_types[(spec.name, column)]]
+            for column in spec.columns
+        }
+        sink = ParquetSink(directory, spec, schema)
         cursor = None
         key = spec.key[0]
         while True:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pipeline.queries import FORBIDDEN_SQL_TOKENS
+from shared.sqlserver import identity_users_table
 
 # Only these LXP columns may leave SQL Server. Prompt text, emails, and submission
 # source stay in LXP.
@@ -154,8 +155,13 @@ STREAMS: tuple[dict, ...] = (
 )
 
 
-def assert_streams_are_safe() -> None:
-    for stream in STREAMS:
+def source_streams(identity_tables: str) -> tuple[dict, ...]:
+    users = identity_users_table(identity_tables)
+    return tuple({**stream, "name": users} if stream["name"] == "AppUsers" else stream for stream in STREAMS)
+
+
+def assert_streams_are_safe(streams: tuple[dict, ...] = STREAMS) -> None:
+    for stream in streams:
         blob = " ".join(stream["columns"]).lower()
         for token in FORBIDDEN_SQL_TOKENS:
             if token in blob:

@@ -6,11 +6,11 @@ from shared.metrics import LOADS
 from worker.notify import notify_refresh
 
 
-def sync_warehouse(settings) -> list[str]:
+def sync_warehouse(settings, resume_job_id: int | None = None) -> list[str]:
     if not settings.postgres_dsn:
         raise RuntimeError("POSTGRES_DSN is not set")
     connection_id = ensure_connection(settings)
-    run_sync(settings, connection_id)
+    run_sync(settings, connection_id, resume_job_id)
     tenants = load_from_landing(settings)
     LOADS.labels("batch").inc()
     notify_refresh(settings, tenants)

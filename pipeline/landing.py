@@ -10,12 +10,13 @@ from pipeline.parquet_store import export_raw_parquet
 from pipeline.sources import SOURCES
 from pipeline.tables import TABLES_BY_NAME
 from pipeline.transform import transform_source
+from shared.sqlserver import identity_users_table
 
 
 def load_from_landing(settings) -> list[str]:
     extracted_at = datetime.now(timezone.utc)
     with psycopg.connect(settings.postgres_dsn) as warehouse:
-        tables = _read_landing(warehouse)
+        tables = _read_landing(warehouse, settings.lxp_identity_tables)
         loaded: set[str] = set()
         with warehouse.transaction():
             truncate_staging(warehouse)
@@ -30,7 +31,7 @@ def load_from_landing(settings) -> list[str]:
         return [str(row[0]) for row in warehouse.execute("SELECT tenant_id FROM raw.tenants")]
 
 
-def _read_landing(connection) -> dict[str, list[dict]]:
+def _read_landing(connection, identity_tables: str) -> dict[str, list[dict]]:
     names = [
         row[0]
         for row in connection.execute(
@@ -66,9 +67,10 @@ def _read_landing(connection) -> dict[str, list[dict]]:
         "UserAiUsages",
         "TenantAiUsages",
     ):
-        physical = found.get(logical.lower())
+        expected = identity_users_table(identity_tables) if logical == "AppUsers" else logical
+        physical = found.get(expected.lower())
         if physical is None:
-            raise RuntimeError(f"Airbyte landing table {logical} is missing")
+            raise RuntimeError(f"Airbyte landing table {expected} is missing")
         with connection.cursor(row_factory=dict_row) as cursor:
             cursor.execute(f'SELECT * FROM landing."{physical}"')
             tables[logical] = [_normalize(row) for row in cursor.fetchall()]
