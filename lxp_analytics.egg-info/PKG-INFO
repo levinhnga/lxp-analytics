@@ -8,6 +8,7 @@ Requires-Dist: uvicorn>=0.32
 Requires-Dist: pydantic>=2.10
 Requires-Dist: pydantic-ai>=0.0.14
 Requires-Dist: psycopg[binary]>=3.2
+Requires-Dist: sqlalchemy>=2.0
 Requires-Dist: polars>=1.17
 Requires-Dist: pyarrow>=18
 Requires-Dist: pymssql>=2.3
