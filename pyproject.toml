@@ -31,7 +31,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
-warehouse = ["dbt-core>=1.11,<1.12", "dbt-postgres>=1.11,<1.12"]
+warehouse = ["dbt-core>=1.11,<1.12", "dbt-postgres>=1.11,<1.12", "great-expectations>=1.25,<2", "pandas>=2.1,<4"]
 
 [tool.setuptools.packages.find]
 include = ["api*", "worker*", "pipeline*", "training*", "metabase*", "shared*", "airbyte*"]

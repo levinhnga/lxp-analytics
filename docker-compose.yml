@@ -42,7 +42,9 @@ services:
       - ${HOME}/.ollama:/root/.ollama
 
   analytics:
-    build: .
+    build:
+      context: .
+      target: runtime
     command: ["python", "-m", "api.analytics"]
     env_file:
       - ${LXP_ANALYTICS_DATA}/secrets.env
@@ -66,7 +68,9 @@ services:
       - "host.docker.internal:host-gateway"
 
   intelligent:
-    build: .
+    build:
+      context: .
+      target: runtime
     command: ["python", "-m", "api.intelligent"]
     env_file:
       - ${LXP_ANALYTICS_DATA}/secrets.env
@@ -89,7 +93,9 @@ services:
         condition: service_started
 
   gateway:
-    build: .
+    build:
+      context: .
+      target: runtime
     command: ["python", "-m", "api.gateway"]
     environment:
       BIND_HOST: 0.0.0.0
@@ -110,7 +116,9 @@ services:
       - "host.docker.internal:host-gateway"
 
   worker:
-    build: .
+    build:
+      context: .
+      target: warehouse
     command: ["python", "-m", "worker", "serve"]
     env_file:
       - ${LXP_ANALYTICS_DATA}/secrets.env
@@ -118,6 +126,8 @@ services:
     environment:
       BIND_HOST: 0.0.0.0
       POSTGRES_DSN: postgresql://simzy_app:${ANALYTICS_DB_PASSWORD}@postgres:5432/simzy_data
+      DBT_HOST: postgres
+      DBT_PORT: "5432"
       VALKEY_URL: redis://valkey:6379/0
       ANALYTICS_URL: http://analytics:8091
       AIRBYTE_URL: http://host.docker.internal:8000

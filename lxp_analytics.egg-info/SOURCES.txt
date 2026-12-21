@@ -80,6 +80,7 @@ pipeline/land.py
 pipeline/landing.py
 pipeline/load.py
 pipeline/parquet_store.py
+pipeline/quality.py
 pipeline/queries.py
 pipeline/sources.py
 pipeline/sqlserver.py

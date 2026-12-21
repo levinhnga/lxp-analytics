@@ -43,6 +43,8 @@ bash scripts/docker/up.sh
 
 Airflow listens on `http://127.0.0.1:8080` and schedules `python -m airbyte sync` every day at 02:00 Europe/Paris when the `lxp_warehouse_batch` DAG is unpaused. Airbyte writes the allowed LXP columns into schema `landing`. The sync loads the warehouse, runs dbt to build and test the KPI tables in schema `kpi`, refreshes the tenant-scoped Metabase views, and writes Parquet. Empty KPI tables are present at first boot so readers can connect before the first sync. The sync needs `LXP_SQL_CONNECTION` before it can copy data. Airbyte listens on `http://127.0.0.1:8000`.
 
+Before loading `staging` and `raw`, Great Expectations Core checks that every landing stream's source `Id` is non-null and unique. Empty streams are allowed, but a missing `Id` column or an invalid ID fails the sync before warehouse writes and stops the dbt build. GX runs in memory with analytics disabled; Airflow and worker logs contain stream names, row counts, and failed checks, not identifier values. These initial checks do not validate freshness, completeness, or business rules. dbt continues to test the KPI tables separately. Rebuild the Airflow and worker images to deploy changes to these checks.
+
 For an existing Docker warehouse created before `mart` used views, back up the database and apply the one-time migration:
 
 ```sh

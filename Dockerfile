@@ -1,4 +1,4 @@
-FROM python:3.12-slim
+FROM python:3.12-slim AS runtime
 
 WORKDIR /app
 RUN apt-get update \
@@ -18,3 +18,9 @@ RUN pip install --no-cache-dir .
 
 ENV BIND_HOST=0.0.0.0
 ENV PYTHONUNBUFFERED=1
+
+FROM runtime AS warehouse
+COPY dbt dbt
+RUN pip install --no-cache-dir '.[warehouse]'
+
+FROM runtime AS default

@@ -24,3 +24,5 @@ pytest>=8
 [warehouse]
 dbt-core<1.12,>=1.11
 dbt-postgres<1.12,>=1.11
+great-expectations<2,>=1.25
+pandas<4,>=2.1

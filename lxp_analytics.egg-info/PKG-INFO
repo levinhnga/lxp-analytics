@@ -27,3 +27,5 @@ Requires-Dist: pytest>=8; extra == "dev"
 Provides-Extra: warehouse
 Requires-Dist: dbt-core<1.12,>=1.11; extra == "warehouse"
 Requires-Dist: dbt-postgres<1.12,>=1.11; extra == "warehouse"
+Requires-Dist: great-expectations<2,>=1.25; extra == "warehouse"
+Requires-Dist: pandas<4,>=2.1; extra == "warehouse"

@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 import airbyte.sync as sync
+import pytest
 
 
 class FakeContext:
@@ -40,3 +41,17 @@ def test_sync_marks_batch_ready_only_after_dbt_build(monkeypatch):
         "notify",
         "insights",
     ]
+
+
+def test_sync_does_not_build_kpis_when_landing_validation_fails(monkeypatch):
+    monkeypatch.setattr(sync, "ensure_connection", lambda _settings: "id")
+    monkeypatch.setattr(sync, "run_sync", lambda *_args: None)
+
+    def reject_landing(_settings):
+        raise RuntimeError("landing validation failed")
+
+    monkeypatch.setattr(sync, "load_from_landing", reject_landing)
+    monkeypatch.setattr(sync, "_build_kpis", lambda: pytest.fail("dbt must not run"))
+
+    with pytest.raises(RuntimeError, match="landing validation failed"):
+        sync.sync_warehouse(SimpleNamespace(postgres_dsn="postgresql://test"))

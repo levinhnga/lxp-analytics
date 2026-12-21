@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pytest
 
 from airbyte.streams import source_streams
@@ -7,6 +9,8 @@ from pipeline.landing import _read_landing, _source_rows
 @pytest.mark.parametrize(("identity_tables", "name"), [("aspnet", "AspNetUsers"), ("app", "AppUsers")])
 def test_landing_reads_selected_identity_table(identity_tables, name):
     class Cursor:
+        description = [SimpleNamespace(name="Id")]
+
         def __enter__(self):
             return self
 
@@ -30,6 +34,30 @@ def test_landing_reads_selected_identity_table(identity_tables, name):
     tables = _read_landing(Connection(), identity_tables)
     assert "AppUsers" in tables
     assert f'SELECT * FROM landing."{name}"' in queries
+
+
+def test_landing_rejects_missing_primary_key_column_even_when_empty():
+    class Cursor:
+        description = [SimpleNamespace(name="OtherColumn")]
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def execute(self, query):
+            pass
+
+    class Connection:
+        def execute(self, query):
+            return [(stream["name"],) for stream in source_streams("aspnet")]
+
+        def cursor(self, **kwargs):
+            return Cursor()
+
+    with pytest.raises(RuntimeError, match="Tenants is missing primary key column Id"):
+        _read_landing(Connection(), "aspnet")
 
 
 def test_landing_rows_map_safe_user_columns():

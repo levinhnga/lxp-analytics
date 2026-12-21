@@ -14,9 +14,12 @@ from shared.sqlserver import identity_users_table
 
 
 def load_from_landing(settings) -> list[str]:
+    from pipeline.quality import validate_landing
+
     extracted_at = datetime.now(timezone.utc)
     with psycopg.connect(settings.postgres_dsn) as warehouse:
         tables = _read_landing(warehouse, settings.lxp_identity_tables)
+        validate_landing(tables)
         loaded: set[str] = set()
         with warehouse.transaction():
             truncate_staging(warehouse)
@@ -73,6 +76,8 @@ def _read_landing(connection, identity_tables: str) -> dict[str, list[dict]]:
             raise RuntimeError(f"Airbyte landing table {expected} is missing")
         with connection.cursor(row_factory=dict_row) as cursor:
             cursor.execute(f'SELECT * FROM landing."{physical}"')
+            if not any(column.name.lower() == "id" for column in cursor.description):
+                raise RuntimeError(f"Airbyte landing table {expected} is missing primary key column Id")
             tables[logical] = [_normalize(row) for row in cursor.fetchall()]
     return tables
 
