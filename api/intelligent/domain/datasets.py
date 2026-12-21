@@ -1,6 +1,85 @@
 from __future__ import annotations
 
 QUERIES = {
+    "mart.course_summary": """
+        SELECT COUNT(*) FILTER (WHERE NOT is_deleted)::bigint AS courses,
+               COUNT(*) FILTER (WHERE NOT is_deleted AND is_active)::bigint AS active_courses,
+               (SELECT last_batch_at FROM app.load_state WHERE id = 1) AS snapshot_at
+        FROM mart.courses
+        WHERE tenant_id = %s
+        LIMIT %s
+    """,
+    "mart.course_creation_summary": """
+        SELECT
+               COUNT(*) FILTER (WHERE NOT is_deleted AND created_at IS NULL)::bigint AS unknown_created_at,
+               CASE WHEN COUNT(*) FILTER (WHERE NOT is_deleted AND created_at IS NULL) > 0 THEN NULL
+                    ELSE COUNT(*) FILTER (
+                        WHERE NOT is_deleted AND created_at >= now() - interval '30 days' AND created_at <= now()
+                    ) END::bigint AS courses_created_last_30_days,
+               now() - interval '30 days' AS period_start,
+               now() AS period_end,
+               (SELECT last_batch_at FROM app.load_state WHERE id = 1) AS snapshot_at
+        FROM mart.courses
+        WHERE tenant_id = %s
+        LIMIT %s
+    """,
+    "mart.course_performance": """
+        WITH params AS (
+            SELECT %s::uuid AS tenant_id, %s::integer AS row_limit
+        ), enrolled AS (
+            SELECT DISTINCT e.tenant_id, e.course_id, e.user_id
+            FROM mart.enrollments e JOIN params p ON e.tenant_id = p.tenant_id
+        ), completed AS (
+            SELECT DISTINCT c.tenant_id, c.course_id, c.user_id
+            FROM mart.completions c JOIN params p ON c.tenant_id = p.tenant_id
+        )
+        SELECT c.course_id, c.name, c.is_active, c.created_at,
+               COUNT(e.user_id)::bigint AS enrollments,
+               COUNT(d.user_id)::bigint AS completions,
+               (SELECT last_batch_at FROM app.load_state WHERE id = 1) AS snapshot_at
+        FROM mart.courses c
+        JOIN params p ON c.tenant_id = p.tenant_id
+        LEFT JOIN enrolled e ON e.tenant_id = c.tenant_id AND e.course_id = c.course_id
+        LEFT JOIN completed d ON d.tenant_id = e.tenant_id
+            AND d.course_id = e.course_id AND d.user_id = e.user_id
+        WHERE NOT c.is_deleted
+        GROUP BY c.course_id, c.name, c.is_active, c.created_at
+        ORDER BY enrollments DESC, c.course_id
+        LIMIT (SELECT row_limit FROM params)
+    """,
+    "mart.learners_by_country": """
+        SELECT region, country, COUNT(*)::bigint AS learners,
+               (SELECT last_batch_at FROM app.load_state WHERE id = 1) AS snapshot_at
+        FROM mart.users
+        WHERE tenant_id = %s AND is_active AND NOT is_deleted AND NOT is_anonymous
+        GROUP BY region, country
+        ORDER BY learners DESC, region, country
+        LIMIT %s
+    """,
+    "mart.activity_summary": """
+        SELECT COUNT(*)::bigint AS activity_records,
+               COUNT(*) FILTER (WHERE passed)::bigint AS passed_records,
+               COUNT(DISTINCT user_id)::bigint AS learners_with_activity,
+               COUNT(*) FILTER (
+                   WHERE occurred_at >= now() - interval '30 days' AND occurred_at <= now()
+               )::bigint AS activity_records_last_30_days,
+               now() - interval '30 days' AS period_start,
+               now() AS period_end,
+               (SELECT last_batch_at FROM app.load_state WHERE id = 1) AS snapshot_at
+        FROM mart.learning_activity
+        WHERE tenant_id = %s
+        LIMIT %s
+    """,
+    "mart.campaign_summary": """
+        SELECT COUNT(*)::bigint AS delivery_records,
+               COUNT(*) FILTER (WHERE sent_at IS NOT NULL)::bigint AS sent,
+               COUNT(*) FILTER (WHERE opened_at IS NOT NULL)::bigint AS opened,
+               COUNT(*) FILTER (WHERE clicked_at IS NOT NULL)::bigint AS clicked,
+               (SELECT last_batch_at FROM app.load_state WHERE id = 1) AS snapshot_at
+        FROM mart.marketing_delivery
+        WHERE tenant_id = %s
+        LIMIT %s
+    """,
     "mart.learning_activity": """
         SELECT activity_kind, source_id, occurred_at, passed, runtime_ms
         FROM mart.learning_activity
@@ -77,10 +156,34 @@ QUERIES = {
     """,
 }
 
+SNAPSHOT_SUMMARIES = frozenset({
+    "mart.course_summary",
+    "mart.course_creation_summary",
+    "mart.course_performance",
+    "mart.learners_by_country",
+    "mart.activity_summary",
+    "mart.campaign_summary",
+})
+
+NO_SNAPSHOT = "The warehouse has not completed a sync."
+INCOMPLETE_COURSE_DATES = "Course creation dates are incomplete."
+
+
+def summary_unavailability(name: str, rows: list[dict]) -> str | None:
+    if name in SNAPSHOT_SUMMARIES and rows and rows[0]["snapshot_at"] is None:
+        return NO_SNAPSHOT
+    if name == "mart.course_creation_summary" and rows and rows[0]["courses_created_last_30_days"] is None:
+        return INCOMPLETE_COURSE_DATES
+    return None
+
 
 def read_named_dataset(reader, tenant_id: str, name: str, limit: int = 20) -> list[dict]:
     statement = QUERIES.get(name)
     if statement is None:
         raise PermissionError("dataset is not available")
     bounded = max(1, min(int(limit), 50))
-    return reader(statement, tenant_id, bounded)
+    rows = reader(statement, tenant_id, bounded)
+    reason = summary_unavailability(name, rows)
+    if reason:
+        return [{"status": "unavailable", "reason": reason}]
+    return rows

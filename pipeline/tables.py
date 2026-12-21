@@ -32,7 +32,7 @@ TABLES: tuple[TableSpec, ...] = (
     TableSpec(
         "courses",
         ("course_id",),
-        ("tenant_id", "course_id", "name", "is_active", "is_deleted", "course_type", "extracted_at"),
+        ("tenant_id", "course_id", "name", "is_active", "is_deleted", "course_type", "extracted_at", "created_at"),
     ),
     TableSpec(
         "activities",

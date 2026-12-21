@@ -5,15 +5,86 @@ Local FastAPI services share one PostgreSQL database on this machine. Commerce s
 - Analytics Gateway, port 8094: validates LXP login tokens, checks user access in LXP SQL Server, and routes requests to Analytics or Intelligent.
 - Analytics service, port 8091: datasets, CSV export, prompt usage, campaign deliveries, and webhooks.
 - Intelligent service, port 8092: operator questions through PydanticAI and Ollama at `http://ollama:11434`, model `qwen2.5:3b`. It also serves `/v1/predict` and `/v1/documents/search`.
-- Airbyte copies the allowed LXP columns into schema `landing`. The warehouse job loads `raw` and refreshes the KPI views. Most `mart` objects are views of `raw`; `mart.document_embedding` remains a table.
+- Airbyte copies the allowed LXP columns into schema `landing`. The warehouse job loads `raw` and builds the KPI tables. Most `mart` objects are views of `raw`; `mart.document_embedding` remains a table.
 - Valkey is the job queue. Prometheus and Grafana OSS scrape the services. Loki collects container logs. Metabase Open Source reads tenant views.
 - `scripts/docker/up.sh` starts the platform in Docker and installs local Airbyte. PostgreSQL data lives in `~/.lxp-analytics/docker`. Stop the Compose services with `bash scripts/docker/down.sh`.
 
 Card numbers, tokens, OTPs, chat bodies, CV bodies, prompt text, and submission source never leave LXP.
 
+## Analytics and dbt use cases
+
+For an inventory of implemented capabilities and proposed follow-up features, see [analytics documentation](docs/README.md).
+
+The warehouse is PostgreSQL `simzy_data`. Airbyte copies selected LXP data to `landing`; GX checks it before Python loads `staging` and `raw`. The `mart` views expose the loaded data, and dbt builds six per-tenant KPI tables from those views. The scheduled job then writes rule-based insights and marks the batch ready. Results are warehouse snapshots, not live LXP queries. The scheduled sync runs daily at 02:00 Europe/Paris when the Airflow DAG is unpaused.
+
+### Analytics datasets
+
+The Analytics service provides these tenant-scoped datasets at `GET /v1/datasets/{dataset}`. Each also has a CSV endpoint at `GET /v1/datasets/{dataset}/export`.
+
+| Dataset | Use case and current behavior |
+| --- | --- |
+| `learners-by-country` | Count active, non-deleted, non-anonymous users by region and country. Optional `referenceDate` restricts users to those whose last login is at or after that date. |
+| `learning-activity` | Inspect activity records, including user, course, lesson, timestamp, pass status and runtime. Optional `referenceDate` filters activity timestamps from that date onward. |
+| `subscriptions` | Review subscription records, packages, paid/active status, start and end dates, and cancellation dates. |
+| `campaign-deliveries` | Review campaign delivery records and their sent, opened and clicked timestamps. |
+| `prompt-usage` | Count prompt-log requests by prompt section; prompt text is not included. |
+
+Learning activity, subscriptions and campaign deliveries support `limit` and `offset`: the API bounds each page to 1–1,000 rows. Their CSV exports start at the first row and are limited to 100,000 rows. Country and prompt-usage results are aggregated rather than paginated. All five datasets query `mart` directly; they are not dbt KPI models.
+
+The gateway exposes the dataset and export routes on port 8094 and authenticates the LXP user and tenant. The Analytics service also exposes them on its internal port 8091. The backoffice currently uses the gateway for country reports, prompt usage and campaign deliveries.
+
+### dbt KPI models
+
+`dbt build` materializes the following tables in the `kpi` schema, with at most one row per tenant in each table. Counts cover the available warehouse data unless a time window is stated.
+
+| Model | Use case | Definition |
+| --- | --- | --- |
+| `kpi.active_learners` | Measure recent learner engagement. | Distinct users with an eligible login or learning activity on or after the 30-day threshold at build time. Login records require active, non-deleted, non-anonymous users; the activity branch does not apply those user-status filters. There is no upper timestamp bound. |
+| `kpi.completion_rate` | Track course completion against enrollments. | Distinct tenant/user/course enrollment pairs; a pair is complete if at least one matching completion exists. The rate is completed pairs divided by enrolled pairs, rounded to four decimal places. Completions without an enrollment are excluded. |
+| `kpi.attempts` | Measure recorded learning activity volume. | Count of all rows in `mart.learning_activity`, including attempts, submissions and interviews; it is not limited to one activity type. |
+| `kpi.passes` | Measure successful recorded activity. | Count of `mart.learning_activity` rows where `passed` is true. |
+| `kpi.paid_subscriptions` | Track current paid subscriptions. | Count paid and active subscription records that are not cancelled and have no end date or an end date at or after build time. This counts records, not distinct users; start date is not checked. |
+| `kpi.campaign_deliveries` | Track sent campaign delivery volume. | Count delivery records with a non-null `sent_at`; this is not an open or click count. |
+
+A model can have no row for a tenant with no qualifying data; absence is not automatically a zero. The models are tables refreshed by dbt, so time-based results reflect the build time. They are available through tenant-specific Metabase views and to the Intelligent service's named-dataset reader; there is no dedicated KPI REST route in the Analytics service.
+
+dbt checks that each model's `tenant_id` is non-null and unique. Its business-rule test checks nonnegative counts, completions no greater than enrollments, and completion rates between 0 and 1. dbt also refreshes tenant-scoped Metabase views around its build. GX instead checks incoming landing data; it does not replace these dbt tests.
+
+### Other implemented analytics capabilities
+
+- **Metabase dashboards:** setup creates dashboard cards for users by country, prompt usage and campaign deliveries when matching tenant views exist. The six KPI views and other dataset views are also available for building reports. Metabase reads the `metabase` schema; dashboard access must be managed separately.
+- **Ask analytics:** `POST /v1/ask` uses the local Intelligent service and its allowlisted tenant-scoped datasets, including the six dbt KPIs, selected mart data and insights. An overall active-learners-today question uses a separate current UTC-day query, not the 30-day dbt model. It reports the last successful sync time and refuses a daily count when the snapshot predates that day. Answers are not live.
+- **Suggested insights:** Python writes `kpi.insight` after dbt, not as a dbt model. It flags learners with no activity for the configured period (`INACTIVITY_DAYS`, default 14), completion below the configured cutoff (`COMPLETION_CUTOFF`, default 0.4), and paid active subscriptions ending within the configured period (`SUBSCRIPTION_ENDING_DAYS`, default 7). These are suggestions; applying an audience remains in LXP.
+- **Refresh webhooks:** the Analytics service supports listing, registering and deleting tenant webhooks under `/v1/webhooks`. After a successful batch it attempts to send a signed `dataset.refreshed` event when configured. Delivery is best-effort; these webhook routes are not exposed by the gateway.
+- **Activity prediction:** `POST /v1/predict` estimates whether an activity will pass from its kind and runtime using a local trained model. Training requires at least 50 labeled activity rows and both pass/fail classes; without a model, prediction is unavailable.
+- **Document search:** `POST /v1/documents/search` searches tenant document embeddings using a supplied vector, or lists document IDs when no vector is supplied. Results depend on documents having been indexed.
+
+Ask analytics also has tenant-scoped summaries for questions such as:
+
+- How many non-deleted courses are active, and how many were created in the last 30 days?
+- Which courses have the most enrolled learners, and how many of those learners completed them?
+- Which countries have the most active, non-deleted, non-anonymous users?
+- How many learning activity records and passes are there, and how many activity records occurred in the last 30 days?
+- How many campaign delivery records have sent, opened and clicked timestamps?
+
+The course ranking returns at most 50 non-deleted courses, ordered by distinct enrolled learners; completion counts use matching enrolled user/course pairs. Country results are also limited to 50 rows. Activity and campaign totals cover available warehouse records, not just the current day. The 30-day windows end at query time and exclude future timestamps. Every new summary includes the last successful batch time; if no batch has completed, it reports the data as unavailable. Answers remain subject to model interpretation and are not live.
+
+Course creation dates require the additional LXP field `Courses.CreatedDate`. The 30-day course count is unavailable while any non-deleted course in the snapshot has a missing creation date. For an existing installation, coordinate this rollout before enabling the updated loader:
+
+1. Pause the warehouse DAG and any other batch triggers, and back up the warehouse.
+2. Apply the one-time [course creation date migration](sql/05-course-created-at.sql):
+   ```sh
+   docker exec -i simzy-analytics-postgres-1 psql -U simzy -d simzy_data -v ON_ERROR_STOP=1 < sql/05-course-created-at.sql
+   ```
+3. In the existing Airbyte connection, select `CreatedDate` for the `Courses` stream while retaining exactly the other approved selections in [airbyte/streams.py](airbyte/streams.py). The sync rejects a connection that does not match the approved field list.
+4. Rebuild and recreate the Airflow, worker and Intelligent images. Trigger a successful warehouse sync to populate creation dates, verify the summaries, and resume the DAG.
+
+The migration adds nullable columns; existing course rows remain without creation dates until a successful updated sync. Do not select additional sensitive fields in Airbyte. The new source field and summaries are not active in an existing deployment until this rollout is complete.
+
 ## Layout
 
 - `api/analytics`, `api/intelligent`, and `api/gateway`: HTTP services, each with presentation, application, domain, and infrastructure. The gateway's `bootstrap.py` wires its implementations to application ports.
+- `api/intelligent/infrastructure/ollama/`: local model prompt, agent setup, and snapshot-aware answer handling.
 - `worker/`: batch and queue process.
 - `pipeline/`: extract, transform, and load from LXP into PostgreSQL.
 - `training/`, `metabase/`, `shared/`: model training, dashboard setup, and settings or HTTP helpers used by more than one process.

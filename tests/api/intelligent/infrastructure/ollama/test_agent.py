@@ -1,4 +1,5 @@
-from api.intelligent.infrastructure.ollama import SYSTEM_PROMPT, _ollama_chat_url, coerce_limit
+from api.intelligent.infrastructure.ollama.agent import _ollama_chat_url, coerce_limit
+from api.intelligent.infrastructure.ollama.prompt import SYSTEM_PROMPT
 
 
 def test_tool_limit_accepts_a_schema_object_from_the_small_model():

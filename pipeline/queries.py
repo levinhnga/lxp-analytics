@@ -46,6 +46,7 @@ SELECT
     c.IsActive AS is_active,
     c.IsDeleted AS is_deleted,
     c.CourseType AS course_type,
+    c.CreatedDate AS created_at,
     (
         SELECT TOP 1 ct.Name
         FROM CourseTranslations ct

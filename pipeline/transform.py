@@ -128,6 +128,7 @@ def _courses(rows: list[dict], extracted_at: datetime) -> list[dict]:
                 "is_active": as_bool(row.get("is_active")),
                 "is_deleted": as_bool(row.get("is_deleted")),
                 "course_type": as_int(row.get("course_type")),
+                "created_at": as_dt(row.get("created_at")),
                 "extracted_at": extracted_at,
             }
         )

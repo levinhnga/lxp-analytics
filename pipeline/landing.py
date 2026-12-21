@@ -152,6 +152,7 @@ def _source_rows(source_name: str, tables: dict[str, list[dict]]) -> list[dict]:
                 "is_active": _get(row, "isactive"),
                 "is_deleted": _get(row, "isdeleted"),
                 "course_type": _get(row, "coursetype"),
+                "created_at": _get(row, "createddate"),
             }
             for row in tables["Courses"]
             if _get(row, "tenantid") is not None

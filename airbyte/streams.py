@@ -24,7 +24,7 @@ STREAMS: tuple[dict, ...] = (
     {
         "name": "Courses",
         "primary_key": ["Id"],
-        "columns": ["Id", "TenantId", "IsActive", "IsDeleted", "CourseType"],
+        "columns": ["Id", "TenantId", "IsActive", "IsDeleted", "CourseType", "CreatedDate"],
     },
     {
         "name": "CourseTranslations",

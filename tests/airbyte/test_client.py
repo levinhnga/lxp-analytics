@@ -2,6 +2,7 @@ import httpx
 import pytest
 
 from airbyte.client import _validate_connection, run_sync
+from airbyte.streams import source_streams
 
 STREAMS = (
     {"name": "AspNetUsers", "columns": ["Id", "TenantId"]},
@@ -26,6 +27,24 @@ def connection():
 
 def test_connection_accepts_only_the_approved_columns():
     _validate_connection(connection(), STREAMS)
+
+
+def test_connection_rejects_old_course_field_selection():
+    streams = source_streams("aspnet")
+    configured = [
+        {
+            "name": stream["name"],
+            "syncMode": "full_refresh_overwrite",
+            "selectedFields": [
+                {"fieldPath": [column]}
+                for column in stream["columns"]
+                if not (stream["name"] == "Courses" and column == "CreatedDate")
+            ],
+        }
+        for stream in streams
+    ]
+    with pytest.raises(RuntimeError, match="field selection does not match approved columns for Courses"):
+        _validate_connection({"configurations": {"streams": configured}}, streams)
 
 
 @pytest.mark.parametrize("change", ["extra_field", "missing_fields", "extra_stream", "wrong_sync_mode"])

@@ -59,6 +59,7 @@ CREATE TABLE raw.courses (
     is_deleted boolean NOT NULL,
     course_type integer,
     extracted_at timestamptz NOT NULL,
+    created_at timestamptz,
     PRIMARY KEY (tenant_id, course_id),
     UNIQUE (course_id)
 );

@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -8,6 +9,24 @@ from pipeline.gx import history
 from pipeline.gx.contracts import expected_types
 from pipeline.gx.validation import LandingQualityError
 from pipeline.landing import _read_landing, _source_rows
+from pipeline.transform import transform_source
+
+
+def test_course_creation_date_reaches_warehouse_record():
+    created = datetime(2026, 12, 1)
+    tenant = "9f8b6d2e-1c4a-4f3b-9e7d-0a1b2c3d4e5f"
+    rows = _source_rows(
+        "courses",
+        {
+            "Courses": [{
+                "id": 1, "tenantid": tenant, "isactive": 1, "isdeleted": 0,
+                "coursetype": 2, "createddate": created,
+            }],
+            "CourseTranslations": [],
+        },
+    )
+    records = transform_source("courses", rows, datetime(2026, 12, 21, tzinfo=timezone.utc))
+    assert records[0]["created_at"] == created.replace(tzinfo=timezone.utc)
 
 
 def test_invalid_landing_saves_failure_before_rejecting_load(monkeypatch):
