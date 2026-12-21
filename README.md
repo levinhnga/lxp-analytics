@@ -7,7 +7,7 @@ Local FastAPI services share one PostgreSQL database on this machine. Commerce s
 - Intelligent service, port 8092: operator questions through PydanticAI and Ollama at `http://ollama:11434`, model `qwen2.5:3b`. It also serves `/v1/predict` and `/v1/documents/search`.
 - Airbyte copies the allowed LXP columns into schema `landing`. The warehouse job loads `raw` and builds the KPI tables. Most `mart` objects are views of `raw`; `mart.document_embedding` remains a table.
 - Valkey is the job queue. Prometheus and Grafana OSS scrape the services. Loki collects container logs. Metabase Open Source reads tenant views.
-- `scripts/docker/up.sh` starts the platform in Docker and installs local Airbyte. PostgreSQL data lives in `~/.lxp-analytics/docker`. Stop the Compose services with `bash scripts/docker/down.sh`.
+- `scripts/docker/up.sh` starts the platform in Docker and installs local Airbyte. PostgreSQL data lives in `~/.lxp-analytics/docker`. Stop and remove the Compose containers, including orphaned services, with `bash scripts/docker/down.sh`; persistent data and Airbyte are retained.
 
 Card numbers, tokens, OTPs, chat bodies, CV bodies, prompt text, and submission source never leave LXP.
 
