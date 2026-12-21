@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timezone
+from uuid import UUID, uuid4
 
 import psycopg
 from psycopg.rows import dict_row
 
+from airbyte.streams import STREAMS
+from pipeline.gx.contracts import expected_types
 from pipeline.load import copy_records, finish_load, truncate_staging
 from pipeline.parquet_store import export_raw_parquet
 from pipeline.sources import SOURCES
@@ -12,14 +16,34 @@ from pipeline.tables import TABLES_BY_NAME
 from pipeline.transform import transform_source
 from shared.sqlserver import identity_users_table
 
+logger = logging.getLogger(__name__)
 
-def load_from_landing(settings) -> list[str]:
-    from pipeline.quality import validate_landing
+
+class LandingSchemaError(RuntimeError):
+    def __init__(self, stream: str, message: str):
+        super().__init__(message)
+        self.stream = stream
+
+
+def load_from_landing(settings) -> tuple[list[str], UUID]:
+    from pipeline.gx.history import previous_counts, save_report
+    from pipeline.gx.validation import LandingQualityError, QualityReport, validate_landing
 
     extracted_at = datetime.now(timezone.utc)
     with psycopg.connect(settings.postgres_dsn) as warehouse:
-        tables = _read_landing(warehouse, settings.lxp_identity_tables)
-        validate_landing(tables)
+        try:
+            tables, schema_warnings = _read_landing(warehouse, settings.lxp_identity_tables)
+        except LandingSchemaError as error:
+            report = QualityReport(uuid4(), (), (), (str(error),))
+            save_report(warehouse, report)
+            warehouse.commit()
+            raise
+        report = validate_landing(tables, previous_counts(warehouse), schema_warnings)
+        save_report(warehouse, report)
+        warehouse.commit()
+        logger.info("GX quality run recorded: %s", report.run_id)
+        if report.critical_failures:
+            raise LandingQualityError("; ".join(report.critical_failures))
         loaded: set[str] = set()
         with warehouse.transaction():
             truncate_staging(warehouse)
@@ -31,10 +55,10 @@ def load_from_landing(settings) -> list[str]:
                     loaded.add(source.table)
             finish_load(warehouse, loaded, frozenset())
         export_raw_parquet(warehouse, settings.parquet_dir, settings.extract_page_size)
-        return [str(row[0]) for row in warehouse.execute("SELECT tenant_id FROM raw.tenants")]
+        return [str(row[0]) for row in warehouse.execute("SELECT tenant_id FROM raw.tenants")], report.run_id
 
 
-def _read_landing(connection, identity_tables: str) -> dict[str, list[dict]]:
+def _read_landing(connection, identity_tables: str) -> tuple[dict[str, list[dict]], dict[str, list[str]]]:
     names = [
         row[0]
         for row in connection.execute(
@@ -46,40 +70,35 @@ def _read_landing(connection, identity_tables: str) -> dict[str, list[dict]]:
         )
     ]
     if not names:
-        raise RuntimeError("Airbyte landing schema is empty")
+        raise LandingSchemaError("landing", "Airbyte landing schema is empty")
     found = {name.lower(): name for name in names}
     tables: dict[str, list[dict]] = {}
-    for logical in (
-        "Tenants",
-        "AppUsers",
-        "Courses",
-        "CourseTranslations",
-        "CourseActivities",
-        "UserCourses",
-        "UserCourseCompletions",
-        "UserCourseActivityAnswerAttempts",
-        "UserGlobalSubmissionLogs",
-        "UserProjectSubmissionLogs",
-        "UserInterviewQuestionAttempts",
-        "UserSubscriptions",
-        "SubscriptionPackages",
-        "SubscriptionPrices",
-        "CampaignRecipients",
-        "AutomationDeliveries",
-        "PromptLogs",
-        "UserAiUsages",
-        "TenantAiUsages",
-    ):
+    schema_warnings: dict[str, list[str]] = {}
+    for stream in STREAMS:
+        logical = stream["name"]
         expected = identity_users_table(identity_tables) if logical == "AppUsers" else logical
         physical = found.get(expected.lower())
         if physical is None:
-            raise RuntimeError(f"Airbyte landing table {expected} is missing")
+            raise LandingSchemaError(logical, f"Airbyte landing table {expected} is missing")
         with connection.cursor(row_factory=dict_row) as cursor:
             cursor.execute(f'SELECT * FROM landing."{physical}"')
-            if not any(column.name.lower() == "id" for column in cursor.description):
-                raise RuntimeError(f"Airbyte landing table {expected} is missing primary key column Id")
+            available = {column.name.lower() for column in cursor.description}
+            expected_columns = {column.lower() for column in stream["columns"]}
+            missing = expected_columns - available
+            if missing:
+                raise LandingSchemaError(
+                    logical, f"Airbyte landing table {expected} is missing required columns: {', '.join(sorted(missing))}"
+                )
+            type_warnings = [
+                f"invalid_schema_type:{column.name.lower()}:{column.type_code}"
+                for column in cursor.description
+                if column.name.lower() in expected_columns
+                and column.type_code not in expected_types(logical, column.name.lower())
+            ]
+            if type_warnings:
+                schema_warnings[logical] = type_warnings
             tables[logical] = [_normalize(row) for row in cursor.fetchall()]
-    return tables
+    return tables, schema_warnings
 
 
 def _normalize(row: dict) -> dict:

@@ -43,7 +43,32 @@ bash scripts/docker/up.sh
 
 Airflow listens on `http://127.0.0.1:8080` and schedules `python -m airbyte sync` every day at 02:00 Europe/Paris when the `lxp_warehouse_batch` DAG is unpaused. Airbyte writes the allowed LXP columns into schema `landing`. The sync loads the warehouse, runs dbt to build and test the KPI tables in schema `kpi`, refreshes the tenant-scoped Metabase views, and writes Parquet. Empty KPI tables are present at first boot so readers can connect before the first sync. The sync needs `LXP_SQL_CONNECTION` before it can copy data. Airbyte listens on `http://127.0.0.1:8000`.
 
-Before loading `staging` and `raw`, Great Expectations Core checks that every landing stream's source `Id` is non-null and unique. Empty streams are allowed, but a missing `Id` column or an invalid ID fails the sync before warehouse writes and stops the dbt build. GX runs in memory with analytics disabled; Airflow and worker logs contain stream names, row counts, and failed checks, not identifier values. These initial checks do not validate freshness, completeness, or business rules. dbt continues to test the KPI tables separately. Rebuild the Airflow and worker images to deploy changes to these checks.
+Before loading `staging` and `raw`, Great Expectations Core validates landing data using the rules in `pipeline/gx/`. Missing tables or selected columns, null IDs, and duplicate IDs fail the sync. Type mismatches, missing tenant or required values, enrollment references outside the same tenant, negative prices or runtimes, and reversed subscription or submission date ranges are warnings. Empty streams are allowed. The existing Python transforms may still reject invalid values even when GX only warns. dbt separately tests KPI uniqueness, nonnegative counts, completion counts, and rates.
+
+GX also warns when a stream's row count changes by more than 50% from the previous successful batch; when the previous count is zero, any nonzero count warns. The first successful batch establishes the baseline. When unpaused, the hourly Airflow DAG `lxp_quality_freshness` fails if the last successful batch is missing, in the future, or over 36 hours old. These alerts appear in Airflow and its logs; no external notification is configured.
+
+For existing warehouses, back up the database and apply the one-time GX history migration before deploying the updated Airflow and worker images:
+
+```sh
+docker exec -i simzy-analytics-postgres-1 psql -U simzy -d simzy_data -v ON_ERROR_STOP=1 < sql/04-gx-quality.sql
+```
+
+GX runs locally with analytics disabled. It saves aggregate good/bad counts and rule counts for each stream, plus at most 1,000 record-ID samples per run, in private PostgreSQL tables. Samples contain only the source ID, stream, and failed rules; an empty `failed_rules` array means the sampled record passed. The sample reserves up to 500 places each for good and bad records, then fills unused places from the other group; it is not a statistical sample. Logs do not contain source IDs. History is removed after 30 days by the hourly freshness task or the next validation run; if both stop, cleanup resumes when either runs again. Access requires an authorized warehouse operator, not the tenant-scoped Metabase reader.
+
+```sql
+SELECT r.observed_at, r.completed_at, r.outcome, r.failure_reason, s.stream,
+       s.row_count, s.previous_count, s.good_count, s.bad_count, s.rule_counts, s.warnings
+FROM app.data_quality_runs r
+LEFT JOIN app.data_quality_streams s USING (run_id)
+ORDER BY r.observed_at DESC, s.stream;
+
+SELECT r.observed_at, s.stream, s.source_id, s.failed_rules
+FROM app.data_quality_runs r
+JOIN app.data_quality_samples s USING (run_id)
+ORDER BY r.observed_at DESC, s.stream;
+```
+
+Rebuild and recreate both the Airflow and worker services to enable the updated checks. The migration is already included for fresh warehouses.
 
 For an existing Docker warehouse created before `mart` used views, back up the database and apply the one-time migration:
 
@@ -79,6 +104,6 @@ Metabase runs in Docker at `http://127.0.0.1:3000`. The start script creates the
 
 - `python -m training` writes a scikit-learn model only after the activity mart has at least 50 labeled rows and both classes. Otherwise it exits without a model. `/v1/predict` reads that file when it exists.
 - `pgvector` is installed on the same PostgreSQL instance. `python -m pipeline` leaves `mart.document_embedding` unchanged until documents are indexed. `/v1/documents/search` reads that table.
-- dbt Core models in `dbt/` are the source of truth for the six KPI tables in schema `kpi`; the scheduled Airbyte sync runs `dbt build` after loading `raw` and `mart`. For a manual build, run `uv sync --extra warehouse`, export `ANALYTICS_DB_PASSWORD` from the local secrets file, then run `uv run --extra warehouse dbt build --project-dir dbt --profiles-dir dbt`. The profile defaults to `127.0.0.1:5433`; set `DBT_HOST` and `DBT_PORT` when connecting from another environment. No dbt Cloud account is needed.
+- dbt Core models in `dbt/` are the source of truth for the six KPI tables in schema `kpi`; the scheduled Airbyte sync runs `dbt build` after loading `raw` and `mart`. For a manual build, run `uv sync --extra warehouse`, export `ANALYTICS_DB_PASSWORD` from the local secrets file, then run `uv run --extra warehouse dbt build --project-dir dbt --profiles-dir dbt`. The profile defaults to `127.0.0.1:5433`; set `DBT_HOST` and `DBT_PORT` when connecting from another environment. The sync uses `DBT_PROJECT_DIR` if set; the Airflow image sets it to `/opt/simzy/dbt`. No dbt Cloud account is needed.
 - `bash scripts/airbyte/install.sh` installs local Airbyte with `abctl`. It does not open an Airbyte Cloud workspace.
 - Webhooks are registered on the analytics service at `/v1/webhooks`.

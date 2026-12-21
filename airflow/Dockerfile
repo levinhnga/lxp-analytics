@@ -16,6 +16,8 @@ COPY --chown=airflow:root airbyte /opt/simzy/airbyte
 COPY --chown=airflow:root dbt /opt/simzy/dbt
 COPY --chown=airflow:root airflow/dags /opt/airflow/dags
 
+ENV DBT_PROJECT_DIR=/opt/simzy/dbt
+
 # Keep Airflow on its own SQLAlchemy. The warehouse job uses a separate venv.
 RUN python -m venv /opt/simzy-venv \
     && /opt/simzy-venv/bin/pip install --no-cache-dir '/opt/simzy[warehouse]' \

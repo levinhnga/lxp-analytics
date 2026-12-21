@@ -3,14 +3,13 @@ from types import SimpleNamespace
 import pytest
 
 from airbyte.streams import source_streams
+from pipeline.gx.contracts import expected_types
 from pipeline.landing import _read_landing, _source_rows
 
 
 @pytest.mark.parametrize(("identity_tables", "name"), [("aspnet", "AspNetUsers"), ("app", "AppUsers")])
 def test_landing_reads_selected_identity_table(identity_tables, name):
     class Cursor:
-        description = [SimpleNamespace(name="Id")]
-
         def __enter__(self):
             return self
 
@@ -19,6 +18,13 @@ def test_landing_reads_selected_identity_table(identity_tables, name):
 
         def execute(self, query):
             queries.append(query)
+            table = query.split('"')[1]
+            stream = next(item for item in source_streams(identity_tables) if item["name"] == table)
+            logical = "AppUsers" if table == name else table
+            self.description = [
+                SimpleNamespace(name=column, type_code=next(iter(expected_types(logical, column.lower()))))
+                for column in stream["columns"]
+            ]
 
         def fetchall(self):
             return []
@@ -31,8 +37,9 @@ def test_landing_reads_selected_identity_table(identity_tables, name):
             return Cursor()
 
     queries = []
-    tables = _read_landing(Connection(), identity_tables)
+    tables, warnings = _read_landing(Connection(), identity_tables)
     assert "AppUsers" in tables
+    assert not warnings
     assert f'SELECT * FROM landing."{name}"' in queries
 
 
@@ -56,8 +63,42 @@ def test_landing_rejects_missing_primary_key_column_even_when_empty():
         def cursor(self, **kwargs):
             return Cursor()
 
-    with pytest.raises(RuntimeError, match="Tenants is missing primary key column Id"):
+    with pytest.raises(RuntimeError, match="Tenants is missing required columns: .*id"):
         _read_landing(Connection(), "aspnet")
+
+
+def test_landing_reports_schema_type_mismatch_even_when_empty():
+    class Cursor:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def execute(self, query):
+            table = query.split('"')[1]
+            stream = next(item for item in source_streams("aspnet") if item["name"] == table)
+            logical = "AppUsers" if table == "AspNetUsers" else table
+            self.description = [
+                SimpleNamespace(name=column, type_code=next(iter(expected_types(logical, column.lower()))))
+                for column in stream["columns"]
+            ]
+            if table == "Tenants":
+                self.description[0].type_code = 23
+
+        def fetchall(self):
+            return []
+
+    class Connection:
+        def execute(self, query):
+            return [(stream["name"],) for stream in source_streams("aspnet")]
+
+        def cursor(self, **kwargs):
+            return Cursor()
+
+    tables, warnings = _read_landing(Connection(), "aspnet")
+    assert not tables["Tenants"]
+    assert warnings == {"Tenants": ["invalid_schema_type:id:23"]}
 
 
 def test_landing_rows_map_safe_user_columns():

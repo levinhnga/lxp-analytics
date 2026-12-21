@@ -11,3 +11,10 @@ def test_daily_batch_dag_runs_the_worker():
     ignore = (ROOT / "airflow" / "dags" / ".airflowignore").read_text()
     assert r"^\._" in ignore
     assert "._*" not in ignore
+
+
+def test_quality_freshness_dag_checks_hourly():
+    dag = (ROOT / "airflow" / "dags" / "lxp_quality_freshness.py").read_text()
+    assert 'dag_id="lxp_quality_freshness"' in dag
+    assert "0 * * * *" in dag
+    assert "pipeline.gx.monitor" in dag

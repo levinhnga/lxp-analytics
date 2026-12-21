@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -16,13 +17,16 @@ def sync_warehouse(settings, resume_job_id: int | None = None) -> list[str]:
         raise RuntimeError("POSTGRES_DSN is not set")
     connection_id = ensure_connection(settings)
     run_sync(settings, connection_id, resume_job_id)
-    tenants = load_from_landing(settings)
+    tenants, quality_run_id = load_from_landing(settings)
     _build_kpis()
+    _write_insights(settings)
     with _warehouse_connection(settings.postgres_dsn) as warehouse:
+        from pipeline.gx.history import mark_succeeded
+
+        mark_succeeded(warehouse, quality_run_id)
         mark_batch_ready(warehouse)
     LOADS.labels("batch").inc()
     notify_refresh(settings, tenants)
-    _write_insights(settings)
     return tenants
 
 
@@ -33,7 +37,9 @@ def _warehouse_connection(dsn: str):
 
 
 def _build_kpis() -> None:
-    project_dir = Path(__file__).resolve().parents[1] / "dbt"
+    project_dir = Path(os.environ.get("DBT_PROJECT_DIR", str(Path(__file__).resolve().parents[1] / "dbt")))
+    if not (project_dir / "dbt_project.yml").is_file():
+        raise RuntimeError(f"dbt project not found: {project_dir}")
     dbt = Path(sys.executable).with_name("dbt")
     subprocess.run(
         [
