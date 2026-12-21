@@ -2,9 +2,67 @@ from types import SimpleNamespace
 
 import pytest
 
-from airbyte.streams import source_streams
+from airbyte.streams import STREAMS, source_streams
+from pipeline import landing
+from pipeline.gx import history
 from pipeline.gx.contracts import expected_types
+from pipeline.gx.validation import LandingQualityError
 from pipeline.landing import _read_landing, _source_rows
+
+
+def test_invalid_landing_saves_failure_before_rejecting_load(monkeypatch):
+    events = []
+
+    class Warehouse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def transaction(self):
+            pytest.fail("warehouse writes must not start after a GX failure")
+
+        def commit(self):
+            events.append("committed")
+
+    tables = {stream["name"]: [] for stream in STREAMS}
+    tables["Tenants"] = [{"id": None}]
+    monkeypatch.setattr(landing.psycopg, "connect", lambda _dsn: Warehouse())
+    monkeypatch.setattr(landing, "_read_landing", lambda *_args: (tables, {}))
+    monkeypatch.setattr(history, "previous_counts", lambda _connection: {})
+    monkeypatch.setattr(history, "save_report", lambda _connection, report: events.append(report.critical_failures))
+
+    with pytest.raises(LandingQualityError):
+        landing.load_from_landing(SimpleNamespace(postgres_dsn="local", lxp_identity_tables="aspnet"))
+    assert events[0] and events[1] == "committed"
+
+
+def test_missing_landing_schema_saves_failure_before_rejecting_load(monkeypatch):
+    events = []
+
+    class Warehouse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def commit(self):
+            events.append("committed")
+
+    def missing_schema(*_args):
+        raise landing.LandingSchemaError("Tenants", "Tenants is missing required columns: id")
+
+    monkeypatch.setattr(landing.psycopg, "connect", lambda _dsn: Warehouse())
+    monkeypatch.setattr(landing, "_read_landing", missing_schema)
+    monkeypatch.setattr(history, "save_report", lambda _connection, report: events.append(report))
+
+    with pytest.raises(landing.LandingSchemaError):
+        landing.load_from_landing(SimpleNamespace(postgres_dsn="local", lxp_identity_tables="aspnet"))
+    assert events[0].critical_failures == ("Tenants is missing required columns: id",)
+    assert events[0].streams == ()
+    assert events[1] == "committed"
 
 
 @pytest.mark.parametrize(("identity_tables", "name"), [("aspnet", "AspNetUsers"), ("app", "AppUsers")])

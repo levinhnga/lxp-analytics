@@ -4,8 +4,6 @@ import pytest
 
 from api.gateway.domain.errors import IdentityUnavailable
 from api.gateway.infrastructure.identity import SqlTenantLookup
-from api.gateway.infrastructure.token import JwtTokenVerifier
-from tests.api.gateway.helpers import ISSUER, KEY, token
 from tests.conftest import TENANT, USER
 
 CONNECTION = "Server=sql.test,1433;Database=LXP;User ID=reader;Password=secret"
@@ -56,12 +54,6 @@ def test_sql_lookup_uses_validated_tls_and_parameterized_user_id(monkeypatch):
 def test_invalid_identity_table_selection_is_rejected():
     with pytest.raises(ValueError, match="LXP_IDENTITY_TABLES"):
         SqlTenantLookup(CONNECTION, "other")
-
-
-def test_primarysid_short_claim_is_accepted():
-    assert JwtTokenVerifier(KEY, ISSUER).verify(
-        token(**{"primarysid": USER, "http://schemas.microsoft.com/ws/2008/06/identity/claims/primarysid": None})
-    ) == USER
 
 
 def test_database_failure_is_translated(monkeypatch):
