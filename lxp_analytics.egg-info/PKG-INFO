@@ -4,6 +4,7 @@ Version: 0.1.0
 Summary: Local LXP analytics and Intelligent services
 Requires-Python: <3.13,>=3.12
 Requires-Dist: fastapi>=0.115
+Requires-Dist: anyio<5,>=4
 Requires-Dist: uvicorn>=0.32
 Requires-Dist: pydantic>=2.10
 Requires-Dist: pydantic-ai>=0.0.14
@@ -12,6 +13,10 @@ Requires-Dist: sqlalchemy>=2.0
 Requires-Dist: polars>=1.17
 Requires-Dist: pyarrow>=18
 Requires-Dist: pymssql>=2.3
+Requires-Dist: python-tds>=1.15
+Requires-Dist: pyOpenSSL<26,>=24
+Requires-Dist: PyJWT>=2.10
+Requires-Dist: certifi>=2024.8.30
 Requires-Dist: valkey>=6.0
 Requires-Dist: prometheus-client>=0.21
 Requires-Dist: httpx>=0.28
@@ -19,3 +24,6 @@ Requires-Dist: scikit-learn>=1.5
 Requires-Dist: joblib>=1.4
 Provides-Extra: dev
 Requires-Dist: pytest>=8; extra == "dev"
+Provides-Extra: warehouse
+Requires-Dist: dbt-core<1.12,>=1.11; extra == "warehouse"
+Requires-Dist: dbt-postgres<1.12,>=1.11; extra == "warehouse"

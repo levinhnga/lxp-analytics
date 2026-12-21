@@ -4,6 +4,11 @@ config-version: 2
 profile: simzy_data
 model-paths: ["models"]
 
+on-run-start:
+  - "select metabase.clear_tenant_views()"
+on-run-end:
+  - "select metabase.refresh_tenant_views()"
+
 models:
   simzy_data:
-    +schema: dbt_kpi
+    +materialized: table

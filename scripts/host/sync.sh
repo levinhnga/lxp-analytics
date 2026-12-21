@@ -10,5 +10,5 @@ if ! command -v uv >/dev/null 2>&1; then
 fi
 
 cd "$ROOT"
-uv sync --extra dev
+uv sync --extra dev --extra warehouse
 echo "Python environment: $ROOT/.venv"

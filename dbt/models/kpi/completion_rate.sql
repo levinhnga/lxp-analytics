@@ -1,3 +1,5 @@
+{{ config(indexes=[{'columns': ['tenant_id'], 'unique': true}]) }}
+
 SELECT
     tenant_id,
     COUNT(*)::bigint AS enrollments,

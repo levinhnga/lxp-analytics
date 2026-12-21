@@ -11,7 +11,12 @@ SYSTEM_PROMPT = (
     "Use only the read_dataset tool and only the dataset names you were given. "
     "Call read_dataset with a dataset name and an integer limit, for example "
     '{"name":"kpi.active_learners","limit":20}. '
-    "If the tool returns [], that metric has no rows yet; say the count is 0. "
+    "kpi.active_learners is the last 30 days, not today. "
+    "kpi.active_learners_today is the current UTC calendar day and includes the last completed warehouse sync time. "
+    "That daily metric counts unique users who logged in or had learning activity; it is not a login-only count. "
+    "Data is a snapshot, not live. Always state the metric's period and the sync time if available. "
+    "Do not infer a different time period or metric from these counts. "
+    "If the tool returns [], say the data is unavailable rather than assuming zero. "
     "Do not invent numbers. Do not repeat the same dataset call. "
     "Recommendations are suggestions. "
     "Applying an audience still happens in lxp-api. "

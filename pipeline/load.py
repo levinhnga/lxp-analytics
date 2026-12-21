@@ -39,8 +39,9 @@ def finish_load(connection, loaded: set[str], incremental: frozenset[str] = INCR
             _delete_missing(connection, spec)
         _upsert(connection, spec)
     connection.execute("SELECT app.rebuild_mart()")
-    connection.execute("SELECT app.refresh_kpis()")
-    connection.execute("SELECT metabase.refresh_tenant_views()")
+
+
+def mark_batch_ready(connection) -> None:
     connection.execute(
         "UPDATE app.load_state SET batch_ready = true, last_batch_at = now() WHERE id = 1"
     )

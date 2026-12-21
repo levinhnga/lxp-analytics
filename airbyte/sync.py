@@ -1,7 +1,12 @@
 from __future__ import annotations
 
+import subprocess
+import sys
+from pathlib import Path
+
 from airbyte.client import ensure_connection, run_sync
 from pipeline.landing import load_from_landing
+from pipeline.load import mark_batch_ready
 from shared.metrics import LOADS
 from worker.notify import notify_refresh
 
@@ -12,10 +17,35 @@ def sync_warehouse(settings, resume_job_id: int | None = None) -> list[str]:
     connection_id = ensure_connection(settings)
     run_sync(settings, connection_id, resume_job_id)
     tenants = load_from_landing(settings)
+    _build_kpis()
+    with _warehouse_connection(settings.postgres_dsn) as warehouse:
+        mark_batch_ready(warehouse)
     LOADS.labels("batch").inc()
     notify_refresh(settings, tenants)
     _write_insights(settings)
     return tenants
+
+
+def _warehouse_connection(dsn: str):
+    import psycopg
+
+    return psycopg.connect(dsn)
+
+
+def _build_kpis() -> None:
+    project_dir = Path(__file__).resolve().parents[1] / "dbt"
+    dbt = Path(sys.executable).with_name("dbt")
+    subprocess.run(
+        [
+            str(dbt),
+            "build",
+            "--project-dir",
+            str(project_dir),
+            "--profiles-dir",
+            str(project_dir),
+        ],
+        check=True,
+    )
 
 
 def _write_insights(settings) -> None:

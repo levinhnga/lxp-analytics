@@ -13,11 +13,12 @@ COPY --chown=airflow:root training /opt/simzy/training
 COPY --chown=airflow:root metabase /opt/simzy/metabase
 COPY --chown=airflow:root shared /opt/simzy/shared
 COPY --chown=airflow:root airbyte /opt/simzy/airbyte
+COPY --chown=airflow:root dbt /opt/simzy/dbt
 COPY --chown=airflow:root airflow/dags /opt/airflow/dags
 
 # Keep Airflow on its own SQLAlchemy. The warehouse job uses a separate venv.
 RUN python -m venv /opt/simzy-venv \
-    && /opt/simzy-venv/bin/pip install --no-cache-dir /opt/simzy \
+    && /opt/simzy-venv/bin/pip install --no-cache-dir '/opt/simzy[warehouse]' \
     && chown -R airflow:root /opt/simzy-venv /opt/simzy
 
 USER airflow

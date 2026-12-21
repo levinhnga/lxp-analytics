@@ -36,10 +36,10 @@ def create_intelligent_app(settings: Settings, answerer, ping, predictor=None, s
         try:
             answer = answerer(tenant, question)
         except Exception as exc:
-            logger.warning("local model request failed: %s", type(exc).__name__)
+            logger.warning("analytics answer request failed: %s", type(exc).__name__)
             raise HTTPException(
                 status_code=503,
-                detail="Ollama is not reachable at http://127.0.0.1:11434",
+                detail="Unable to generate an analytics answer",
             ) from exc
         return {"answer": answer}
 

@@ -73,7 +73,7 @@ services:
     environment:
       BIND_HOST: 0.0.0.0
       POSTGRES_DSN: postgresql://simzy_app:${ANALYTICS_DB_PASSWORD}@postgres:5432/simzy_data
-      OLLAMA_BASE_URL: http://ollama:11434
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
       PARQUET_DIR: /data/parquet
       MODELS_DIR: /data/models
       SIMZY_SECRETS_FILE: /run/secrets/secrets.env
@@ -212,6 +212,8 @@ services:
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://simzy:${POSTGRES_PASSWORD}@postgres:5432/airflow
       AIRFLOW__WEBSERVER__WEB_SERVER_HOST: 0.0.0.0
       POSTGRES_DSN: postgresql://simzy_app:${ANALYTICS_DB_PASSWORD}@postgres:5432/simzy_data
+      DBT_HOST: postgres
+      DBT_PORT: "5432"
       VALKEY_URL: redis://valkey:6379/0
       ANALYTICS_URL: http://analytics:8091
       AIRBYTE_URL: http://host.docker.internal:8000

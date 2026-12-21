@@ -1,4 +1,5 @@
 fastapi>=0.115
+anyio<5,>=4
 uvicorn>=0.32
 pydantic>=2.10
 pydantic-ai>=0.0.14
@@ -7,6 +8,10 @@ sqlalchemy>=2.0
 polars>=1.17
 pyarrow>=18
 pymssql>=2.3
+python-tds>=1.15
+pyOpenSSL<26,>=24
+PyJWT>=2.10
+certifi>=2024.8.30
 valkey>=6.0
 prometheus-client>=0.21
 httpx>=0.28
@@ -15,3 +20,7 @@ joblib>=1.4
 
 [dev]
 pytest>=8
+
+[warehouse]
+dbt-core<1.12,>=1.11
+dbt-postgres<1.12,>=1.11

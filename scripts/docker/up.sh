@@ -76,6 +76,10 @@ set -a
 . "$SECRETS"
 set +a
 
+if [ -f "$DATA_ROOT/native-ollama.enabled" ]; then
+  export OLLAMA_BASE_URL=http://host.docker.internal:11435
+fi
+
 # Docker Desktop cannot read AppleDouble files on the Transcend volume.
 BUILD="$DATA_ROOT/build"
 rm -rf "$BUILD"

@@ -1,0 +1,27 @@
+version: 2
+
+models:
+  - name: active_learners
+    columns:
+      - name: tenant_id
+        data_tests: [not_null, unique]
+  - name: completion_rate
+    columns:
+      - name: tenant_id
+        data_tests: [not_null, unique]
+  - name: attempts
+    columns:
+      - name: tenant_id
+        data_tests: [not_null, unique]
+  - name: passes
+    columns:
+      - name: tenant_id
+        data_tests: [not_null, unique]
+  - name: paid_subscriptions
+    columns:
+      - name: tenant_id
+        data_tests: [not_null, unique]
+  - name: campaign_deliveries
+    columns:
+      - name: tenant_id
+        data_tests: [not_null, unique]

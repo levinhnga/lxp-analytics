@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
+import anyio
 import httpx
 import jwt
 import pytest
@@ -134,3 +135,36 @@ def test_database_and_upstream_errors_are_explicit():
     assert client.get("/v1/datasets/prompt-usage", headers=headers).status_code == 502
     assert client.get("/v1/datasets/internal", headers=headers).status_code == 404
     assert client.post("/internal/webhooks/fanout", headers=headers).status_code == 404
+
+
+def test_ask_has_a_longer_upstream_timeout_and_reports_timeouts():
+    timeouts = []
+
+    def handler(request):
+        timeouts.append(request.extensions["timeout"]["read"])
+        if request.url.path == "/v1/ask":
+            raise httpx.ReadTimeout("timed out", request=request)
+        return httpx.Response(200, json={})
+
+    client = make_client(handler)
+    headers = {"Authorization": f"Bearer {token()}"}
+    response = client.post("/v1/ask", headers=headers, json={"question": "hello"})
+    assert response.status_code == 504
+    assert response.json() == {"detail": "Upstream service timed out"}
+    assert client.get("/v1/datasets/prompt-usage", headers=headers).status_code == 200
+    assert timeouts == [300, 120]
+
+
+def test_ask_enforces_total_upstream_deadline(monkeypatch):
+    monkeypatch.setattr("api.gateway.infrastructure.upstream.ASK_TIMEOUT_SECONDS", 0.02)
+
+    async def handler(request):
+        await anyio.sleep(0.1)
+        return httpx.Response(200, json={"answer": "too late"})
+
+    response = make_client(handler).post(
+        "/v1/ask",
+        headers={"Authorization": f"Bearer {token()}"},
+        json={"question": "hello"},
+    )
+    assert response.status_code == 504

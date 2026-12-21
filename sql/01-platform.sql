@@ -187,6 +187,45 @@ CREATE INDEX enrollments_tenant_idx ON raw.enrollments (tenant_id);
 CREATE INDEX subscriptions_tenant_idx ON raw.subscriptions (tenant_id);
 CREATE INDEX marketing_tenant_idx ON raw.marketing_delivery (tenant_id);
 
+-- Empty KPI relations keep readers available until the first dbt build.
+CREATE TABLE kpi.active_learners (
+    tenant_id uuid NOT NULL,
+    active_learners bigint NOT NULL
+);
+CREATE UNIQUE INDEX active_learners_tenant_idx ON kpi.active_learners (tenant_id);
+
+CREATE TABLE kpi.completion_rate (
+    tenant_id uuid NOT NULL,
+    enrollments bigint NOT NULL,
+    completions bigint NOT NULL,
+    completion_rate numeric NOT NULL
+);
+CREATE UNIQUE INDEX completion_rate_tenant_idx ON kpi.completion_rate (tenant_id);
+
+CREATE TABLE kpi.attempts (
+    tenant_id uuid NOT NULL,
+    attempts bigint NOT NULL
+);
+CREATE UNIQUE INDEX attempts_tenant_idx ON kpi.attempts (tenant_id);
+
+CREATE TABLE kpi.passes (
+    tenant_id uuid NOT NULL,
+    passes bigint NOT NULL
+);
+CREATE UNIQUE INDEX passes_tenant_idx ON kpi.passes (tenant_id);
+
+CREATE TABLE kpi.paid_subscriptions (
+    tenant_id uuid NOT NULL,
+    paid_subscriptions bigint NOT NULL
+);
+CREATE UNIQUE INDEX paid_subscriptions_tenant_idx ON kpi.paid_subscriptions (tenant_id);
+
+CREATE TABLE kpi.campaign_deliveries (
+    tenant_id uuid NOT NULL,
+    deliveries bigint NOT NULL
+);
+CREATE UNIQUE INDEX campaign_deliveries_tenant_idx ON kpi.campaign_deliveries (tenant_id);
+
 -- Empty until a document-search job writes embeddings. pgvector is local to this instance.
 CREATE TABLE mart.document_embedding (
     tenant_id uuid NOT NULL,
@@ -229,80 +268,6 @@ CREATE TABLE app.webhooks (
 
 CREATE INDEX webhooks_tenant_idx ON app.webhooks (tenant_id);
 
-CREATE MATERIALIZED VIEW kpi.active_learners AS
-SELECT tenant_id, COUNT(DISTINCT user_id)::bigint AS active_learners
-FROM (
-    SELECT tenant_id, user_id
-    FROM mart.users
-    WHERE is_active AND NOT is_deleted AND NOT is_anonymous
-      AND last_login_at >= now() - interval '30 days'
-    UNION
-    SELECT tenant_id, user_id
-    FROM mart.learning_activity
-    WHERE occurred_at >= now() - interval '30 days'
-) active
-GROUP BY tenant_id;
-
-CREATE UNIQUE INDEX active_learners_tenant_idx ON kpi.active_learners (tenant_id);
-
-CREATE MATERIALIZED VIEW kpi.completion_rate AS
-SELECT
-    tenant_id,
-    COUNT(*)::bigint AS enrollments,
-    COUNT(*) FILTER (WHERE completed)::bigint AS completions,
-    CASE
-        WHEN COUNT(*) = 0 THEN 0::numeric
-        ELSE ROUND((COUNT(*) FILTER (WHERE completed))::numeric / COUNT(*), 4)
-    END AS completion_rate
-FROM (
-    SELECT
-        e.tenant_id,
-        e.user_id,
-        e.course_id,
-        BOOL_OR(c.completion_id IS NOT NULL) AS completed
-    FROM mart.enrollments e
-    LEFT JOIN mart.completions c
-      ON c.tenant_id = e.tenant_id
-     AND c.user_id = e.user_id
-     AND c.course_id = e.course_id
-    GROUP BY e.tenant_id, e.user_id, e.course_id
-) pairs
-GROUP BY tenant_id;
-
-CREATE UNIQUE INDEX completion_rate_tenant_idx ON kpi.completion_rate (tenant_id);
-
-CREATE MATERIALIZED VIEW kpi.attempts AS
-SELECT tenant_id, COUNT(*)::bigint AS attempts
-FROM mart.learning_activity
-GROUP BY tenant_id;
-
-CREATE UNIQUE INDEX attempts_tenant_idx ON kpi.attempts (tenant_id);
-
-CREATE MATERIALIZED VIEW kpi.passes AS
-SELECT tenant_id, COUNT(*)::bigint AS passes
-FROM mart.learning_activity
-WHERE passed
-GROUP BY tenant_id;
-
-CREATE UNIQUE INDEX passes_tenant_idx ON kpi.passes (tenant_id);
-
-CREATE MATERIALIZED VIEW kpi.paid_subscriptions AS
-SELECT tenant_id, COUNT(*)::bigint AS paid_subscriptions
-FROM mart.subscriptions
-WHERE is_paid AND is_active AND cancelled_at IS NULL
-  AND (end_date IS NULL OR end_date >= now())
-GROUP BY tenant_id;
-
-CREATE UNIQUE INDEX paid_subscriptions_tenant_idx ON kpi.paid_subscriptions (tenant_id);
-
-CREATE MATERIALIZED VIEW kpi.campaign_deliveries AS
-SELECT tenant_id, COUNT(*)::bigint AS deliveries
-FROM mart.marketing_delivery
-WHERE sent_at IS NOT NULL
-GROUP BY tenant_id;
-
-CREATE UNIQUE INDEX campaign_deliveries_tenant_idx ON kpi.campaign_deliveries (tenant_id);
-
 CREATE FUNCTION app.rebuild_mart()
 RETURNS void
 LANGUAGE plpgsql
@@ -310,20 +275,6 @@ AS $body$
 BEGIN
     -- Retained for workers deployed before mart tables became views.
     NULL;
-END;
-$body$;
-
-CREATE FUNCTION app.refresh_kpis()
-RETURNS void
-LANGUAGE plpgsql
-AS $body$
-BEGIN
-    REFRESH MATERIALIZED VIEW kpi.active_learners;
-    REFRESH MATERIALIZED VIEW kpi.completion_rate;
-    REFRESH MATERIALIZED VIEW kpi.attempts;
-    REFRESH MATERIALIZED VIEW kpi.passes;
-    REFRESH MATERIALIZED VIEW kpi.paid_subscriptions;
-    REFRESH MATERIALIZED VIEW kpi.campaign_deliveries;
 END;
 $body$;
 
@@ -470,15 +421,12 @@ BEGIN
 END;
 $body$;
 
-CREATE FUNCTION metabase.refresh_tenant_views()
+CREATE FUNCTION metabase.clear_tenant_views()
 RETURNS void
 LANGUAGE plpgsql
 AS $body$
 DECLARE
-    rec record;
     old record;
-    clean text;
-    view_slug text;
 BEGIN
     FOR old IN
         SELECT table_name
@@ -487,6 +435,19 @@ BEGIN
     LOOP
         EXECUTE format('DROP VIEW IF EXISTS metabase.%I', old.table_name);
     END LOOP;
+END;
+$body$;
+
+CREATE FUNCTION metabase.refresh_tenant_views()
+RETURNS void
+LANGUAGE plpgsql
+AS $body$
+DECLARE
+    rec record;
+    clean text;
+    view_slug text;
+BEGIN
+    PERFORM metabase.clear_tenant_views();
 
     FOR rec IN SELECT tenant_id, slug FROM mart.tenants LOOP
         clean := trim(both '_' FROM regexp_replace(lower(coalesce(rec.slug, 'tenant')), '[^a-z0-9_]', '_', 'g'));
