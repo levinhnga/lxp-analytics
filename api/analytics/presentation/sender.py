@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from shared.api import ApiClient
+from shared.http.api import ApiClient
 
 
 def post_webhook(url: str, body: bytes, headers: dict) -> None:

@@ -1,6 +1,6 @@
 import pytest
 
-from shared.auth import authorize, tenant_for_key
+from shared.http.auth import authorize, tenant_for_key
 from tests.conftest import OTHER, TENANT
 
 

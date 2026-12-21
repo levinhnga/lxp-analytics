@@ -1,4 +1,4 @@
-from shared.settings import Settings
+from shared.config.settings import Settings
 
 
 def test_from_mapping_keeps_ollama_on_localhost():

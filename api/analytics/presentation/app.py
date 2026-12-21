@@ -9,8 +9,8 @@ from api.analytics.application.webhooks import fanout_webhooks, register_webhook
 from api.analytics.domain.webhooks import WebhookRejected
 from api.analytics.presentation.csv_response import csv_response
 from api.analytics.presentation.sender import post_webhook
-from shared.settings import Settings
-from shared.web import add_cors, add_request_metrics, health_payload, metrics_response, tenant_dependency
+from shared.config.settings import Settings
+from shared.http.web import add_cors, add_request_metrics, health_payload, metrics_response, tenant_dependency
 
 
 def create_analytics_app(settings: Settings, store, ping, webhooks, sender=None) -> FastAPI:
@@ -126,7 +126,7 @@ def main() -> None:
 
     from api.analytics.infrastructure.datasets import PostgresDatasetStore
     from api.analytics.infrastructure.webhook_store import PostgresWebhookStore
-    from shared.health import ping_postgres
+    from shared.database.health import ping_postgres
 
     settings = Settings.load()
     app = create_analytics_app(

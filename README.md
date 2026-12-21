@@ -87,7 +87,7 @@ The migration adds nullable columns; existing course rows remain without creatio
 - `api/intelligent/infrastructure/ollama/`: local model prompt, agent setup, and snapshot-aware answer handling.
 - `worker/`: batch and queue process.
 - `pipeline/`: extract, transform, and load from LXP into PostgreSQL.
-- `training/`, `metabase/`, `shared/`: model training, dashboard setup, and settings or HTTP helpers used by more than one process.
+- `training/`, `metabase/`, `shared/`: model training, dashboard setup, and helpers used by more than one process. Shared helpers are grouped into `shared/config/`, `shared/database/`, and `shared/http/`; cross-cutting metrics remain in `shared/metrics.py`.
 - `sql/`, `dbt/`, `scripts/`, `observability/`: database, transforms, host scripts, and monitoring. Shell scripts live under `scripts/host`, `scripts/sql`, `scripts/airflow`, and `scripts/airbyte`.
 - `tests/`: tests grouped by source component and subfolder, for example `tests/pipeline/gx`, `tests/airflow/dags`, and `tests/scripts/docker`.
 

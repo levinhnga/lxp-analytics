@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from shared.settings import Settings
+from shared.config.settings import Settings
 
 ROOT = Path(__file__).resolve().parents[1]
 TENANT = "9f8b6d2e-1c4a-4f3b-9e7d-0a1b2c3d4e5f"

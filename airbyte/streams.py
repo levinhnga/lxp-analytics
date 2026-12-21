@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from pipeline.queries import FORBIDDEN_SQL_TOKENS
-from shared.sqlserver import identity_users_table
+from shared.database.sqlserver import identity_users_table
 
 # Only these LXP columns may leave SQL Server. Prompt text, emails, and submission
 # source stay in LXP.

@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 import logging
 
-from shared.settings import Settings
+from shared.config.settings import Settings
 from worker.service import run_batch, serve
 
 

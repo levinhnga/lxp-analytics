@@ -4,8 +4,8 @@ import logging
 
 from fastapi import Depends, FastAPI, HTTPException
 
-from shared.settings import Settings
-from shared.web import add_cors, add_request_metrics, health_payload, metrics_response, tenant_dependency
+from shared.config.settings import Settings
+from shared.http.web import add_cors, add_request_metrics, health_payload, metrics_response, tenant_dependency
 
 logger = logging.getLogger("simzy.intelligent")
 
@@ -76,7 +76,7 @@ def main() -> None:
     from api.intelligent.application.ask import ask_tenant
     from api.intelligent.infrastructure.documents import search_documents
     from api.intelligent.infrastructure.predict import predict_pass
-    from shared.health import ping_postgres
+    from shared.database.health import ping_postgres
 
     settings = Settings.load()
 

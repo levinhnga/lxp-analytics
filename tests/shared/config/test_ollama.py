@@ -1,6 +1,6 @@
 import pytest
 
-from shared.ollama import require_local_ollama, require_qwen
+from shared.config.ollama import require_local_ollama, require_qwen
 
 
 def test_ollama_settings_reject_a_remote_model():

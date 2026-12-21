@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from shared.postgres import fetch_rows
+from shared.database.postgres import fetch_rows
 
 
 def search_documents(dsn: str, tenant_id: str, embedding: list[float] | None, limit: int) -> list[dict]:

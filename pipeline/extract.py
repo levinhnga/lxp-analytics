@@ -3,7 +3,7 @@ from __future__ import annotations
 from pipeline.extracted import Extracted
 from pipeline.sources import SOURCES_BY_NAME
 from pipeline.sqlserver import DEFAULT_PAGE_SIZE, connect_lxp, fetch, iter_pages
-from shared.sqlserver import identity_users_table
+from shared.database.sqlserver import identity_users_table
 
 __all__ = ["connect_lxp", "extract_all", "extract_pages", "fetch"]
 

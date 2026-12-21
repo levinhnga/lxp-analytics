@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from shared.env import parse_api_keys, parse_env_file
+from shared.config.env import parse_api_keys, parse_env_file
 from tests.conftest import TENANT
 
 

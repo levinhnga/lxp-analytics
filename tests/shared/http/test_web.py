@@ -1,4 +1,4 @@
-from shared.web import health_payload, permission_http_error
+from shared.http.web import health_payload, permission_http_error
 
 
 def test_health_payload_marks_a_missing_database_as_degraded():

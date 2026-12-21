@@ -4,9 +4,9 @@ from fastapi import FastAPI, Header, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
-from shared.auth import authorize
+from shared.config.settings import Settings
+from shared.http.auth import authorize
 from shared.metrics import REQUESTS
-from shared.settings import Settings
 
 LOCAL_ORIGINS = ["http://localhost:4200", "http://127.0.0.1:4200"]
 TENANT_HEADERS = ["X-Tenant-Id", "X-Api-Key", "Content-Type"]

@@ -39,7 +39,7 @@ def train(rows: list[dict], destination: Path) -> str:
 
 
 def main() -> int:
-    from shared.settings import Settings
+    from shared.config.settings import Settings
 
     settings = Settings.load()
     if not settings.postgres_dsn:

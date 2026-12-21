@@ -7,7 +7,7 @@ import time
 import httpx
 
 from airbyte.streams import assert_streams_are_safe, source_streams
-from shared.sqlserver import parse_sqlserver
+from shared.database.sqlserver import parse_sqlserver
 
 logger = logging.getLogger("simzy.airbyte")
 
@@ -254,7 +254,7 @@ def _find_named(client: AirbyteClient, path: str, workspace_id: str, name: str) 
 
 
 def _secret(settings, key: str) -> str:
-    from shared.env import parse_env_file
+    from shared.config.env import parse_env_file
 
     if settings.secrets_file.is_file():
         return parse_env_file(settings.secrets_file.read_text()).get(key, "")

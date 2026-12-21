@@ -17,7 +17,7 @@ from api.gateway.domain.errors import (
     UpstreamTimeout,
     UpstreamUnavailable,
 )
-from shared.web import LOCAL_ORIGINS
+from shared.http.web import LOCAL_ORIGINS
 
 ERRORS = {
     MissingToken: (401, "Bearer token is required"),

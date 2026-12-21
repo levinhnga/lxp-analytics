@@ -3,7 +3,7 @@ from __future__ import annotations
 import hmac
 from uuid import UUID
 
-from shared.settings import Settings
+from shared.config.settings import Settings
 
 
 def tenant_for_key(keys: dict[str, str], presented: str) -> str | None:

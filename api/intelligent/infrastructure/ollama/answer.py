@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from api.intelligent.infrastructure.ollama.agent import build_agent
 from api.intelligent.infrastructure.ollama.snapshot import SnapshotTracker
-from shared.ollama import strip_provider_keys
+from shared.config.ollama import strip_provider_keys
 
 
 def answer_with_ollama(settings, tenant_id: str, question: str, reader) -> str:

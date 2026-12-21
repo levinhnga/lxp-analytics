@@ -5,8 +5,8 @@ from api.gateway.infrastructure.identity import SqlTenantLookup
 from api.gateway.infrastructure.token import JwtTokenVerifier
 from api.gateway.infrastructure.upstream import HttpUpstreamClient
 from api.gateway.presentation.app import create_gateway_app
-from shared.env import parse_api_keys
-from shared.web import LOCAL_ORIGINS
+from shared.config.env import parse_api_keys
+from shared.http.web import LOCAL_ORIGINS
 
 
 def main() -> None:

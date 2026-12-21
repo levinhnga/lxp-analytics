@@ -14,7 +14,7 @@ from pipeline.parquet_store import export_raw_parquet
 from pipeline.sources import SOURCES
 from pipeline.tables import TABLES_BY_NAME
 from pipeline.transform import transform_source
-from shared.sqlserver import identity_users_table
+from shared.database.sqlserver import identity_users_table
 
 logger = logging.getLogger(__name__)
 

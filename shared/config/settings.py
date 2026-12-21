@@ -4,8 +4,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from shared.env import assert_private, parse_api_keys, parse_env_file
-from shared.ollama import LOCAL_OLLAMA, require_local_ollama, require_qwen
+from shared.config.env import assert_private, parse_api_keys, parse_env_file
+from shared.config.ollama import LOCAL_OLLAMA, require_local_ollama, require_qwen
 
 DEFAULT_SECRETS = Path.home() / ".lxp-analytics" / "secrets.env"
 

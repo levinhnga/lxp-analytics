@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 import psycopg
 
-from shared.settings import Settings
+from shared.config.settings import Settings
 
 MAX_SYNC_AGE = timedelta(hours=36)
 

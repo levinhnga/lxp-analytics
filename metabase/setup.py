@@ -3,7 +3,7 @@ from __future__ import annotations
 from metabase.dashboards import ensure_dashboards
 from metabase.database import ensure_database, tenant_views
 from metabase.session import open_session
-from shared.api import ApiClient
+from shared.http.api import ApiClient
 
 
 def setup(settings) -> int:
@@ -44,6 +44,6 @@ def _skip(reason: str) -> int:
 
 
 def main() -> int:
-    from shared.settings import Settings
+    from shared.config.settings import Settings
 
     return setup(Settings.load())

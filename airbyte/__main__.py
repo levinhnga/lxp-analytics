@@ -4,7 +4,7 @@ import argparse
 import logging
 
 from airbyte.sync import sync_warehouse
-from shared.settings import Settings
+from shared.config.settings import Settings
 
 
 def main(argv: list[str] | None = None) -> None:

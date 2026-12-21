@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from shared.postgres import execute, fetch_rows
+from shared.database.postgres import execute, fetch_rows
 
 
 class MemoryWebhookStore:

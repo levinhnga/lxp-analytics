@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 
-from shared.sqlserver import parse_sqlserver
+from shared.database.sqlserver import parse_sqlserver
 
 KEY_NAME = re.compile(r"^[a-z_]+$")
 DEFAULT_PAGE_SIZE = 5000

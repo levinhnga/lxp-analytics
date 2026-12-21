@@ -7,7 +7,7 @@ import pytds
 from OpenSSL import SSL
 
 from api.gateway.domain.errors import IdentityUnavailable
-from shared.sqlserver import parse_sqlserver
+from shared.database.sqlserver import parse_sqlserver
 
 logger = logging.getLogger("simzy.gateway")
 IDENTITY_TABLES = {

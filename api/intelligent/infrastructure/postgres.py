@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from shared.postgres import fetch_rows
+from shared.database.postgres import fetch_rows
 
 
 def postgres_reader(dsn: str):

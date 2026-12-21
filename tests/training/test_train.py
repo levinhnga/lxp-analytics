@@ -17,6 +17,6 @@ def test_train_main_skips_without_postgres(monkeypatch, capsys):
     class FakeSettings:
         postgres_dsn = ""
 
-    monkeypatch.setattr("shared.settings.Settings.load", classmethod(lambda cls: FakeSettings()))
+    monkeypatch.setattr("shared.config.settings.Settings.load", classmethod(lambda cls: FakeSettings()))
     assert main() == 0
     assert "POSTGRES_DSN is not set" in capsys.readouterr().out

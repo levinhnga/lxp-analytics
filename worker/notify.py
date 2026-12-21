@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 
-from shared.api import ApiClient
+from shared.http.api import ApiClient
 
 logger = logging.getLogger("simzy.worker")
 
